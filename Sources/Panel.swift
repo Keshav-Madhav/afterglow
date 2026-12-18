@@ -83,15 +83,17 @@ struct Panel: View {
                     }
                     .help("Makes the lyrics larger or smaller in every style.")
                     HStack {
-                        Text("Lettering").frame(width: 104, alignment: .leading)
+                        Text("Lettering")
+                        Spacer()
                         Picker("Lettering", selection: $settings.lyricsWeight) { ForEach(LyricsWeight.allCases) { Text($0.rawValue).tag($0) } }
-                            .pickerStyle(.segmented).labelsHidden()
+                            .labelsHidden().fixedSize()
                     }
                     .help("How heavy the words are. Bold is each style as designed.")
                     HStack {
-                        Text("Word motion").frame(width: 104, alignment: .leading)
+                        Text("Word motion")
+                        Spacer()
                         Picker("Word motion", selection: $settings.lyricsMotion) { ForEach(LyricsMotion.allCases) { Text($0.rawValue).tag($0) } }
-                            .pickerStyle(.segmented).labelsHidden()
+                            .labelsHidden().fixedSize()
                     }
                     .help("How much the words move as they arrive. Lively is each style as designed; Still lets them simply fade in.")
                 }
