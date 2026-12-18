@@ -14,7 +14,8 @@ Each release's section is its notes on GitHub and in the update itself (`tools/r
 - While it's up, the desktop under it rests and Tidewall is told that screen is covered; the display stays awake while
   music plays. It shows the cover even with Cover as wallpaper off, and keeps it up while paused.
 - Tidewall can open it too: the add-on action `fullscreen`, listed in the manifest's new `actions`.
-- **A new look: Ember.** A new icon (a red sun under smoke) and menu-bar glyph, and the panel, Full Screen and the lock
+- **A new look: Ember.** A new icon (a screen lit round its edge, a low red sun inside) and menu-bar glyph, the panel's
+  switches in Ember's red (they're Afterglow's own now: macOS drew them grey), and the panel, Full Screen and the lock
   screen's player in Ember's reds instead of the system's accent. Nothing in Afterglow's own colours is purple any more:
   the light before any cover, and your own colours to start with, are Ember's glow and burnt orange.
 - **Lyrics take the cover's colour, always.** A cover with little colour (dark, washed out) gave every song the same
