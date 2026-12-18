@@ -27,6 +27,15 @@ draw off screen or just compute, so they never disturb what you're doing:
 | `words`, `position`, `songs` | lyric word timing, song position through pauses and late reports, what counts as a song |
 | `beats`, `song <file>...` | the beat finder on made-up music, or on your own sound files |
 | `lettering <seconds> <out.png>` | draws a made-up song's lyrics at that moment, in the style and lettering of `-lyricsStyle`, `-lyricsSize`, `-lyricsWeight`, `-lyricsMotion` |
+| `manifest` | `Resources/TidewallAddon.json` against `Settings.swift`: every key, kind, range, default and word |
+| `addon` | a pretend Tidewall drives a test copy (`-addonID testglow`, switched off, settings of its own) through hello, set and action, and reads its state back; its icon shows for moments |
+| `shots <folder>` | draws the panel off screen in each state, light and dark, with an `index.html` |
+| `move` | the 1.1 move of settings from `local.afterglow`, on scratch domains |
+| `update` | update signatures; `tools/update-test.sh` adds a signed test release fetched, checked and staged, tampered ones refused, and the install helper's swap and roll-back on copies |
+
+The offline checks keep their settings in a scratch domain (`app.afterglow.check`), never in yours. Testing the Tidewall
+messages by hand: never send `app.tidewall.addon.set` or `.action` with the id `afterglow` while your own Afterglow
+runs; start a test copy with `-addonID` and another id, and `-enabled NO`.
 
 Others need something playing, or act on your Mac: `settings` switches every setting live and puts them back (play
 something first; it needs the desktop visible or `-drawHidden YES`, and it saves the values it started with, launch

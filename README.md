@@ -17,8 +17,12 @@ nothing is drawn; a few seconds later your normal wallpaper is back. Up to 120 f
 
 ## Get it
 
-There are no releases yet: build it from source, which takes under a minute. You need an Apple Silicon Mac with
-macOS 15 or later and the Xcode command-line tools (`xcode-select --install`).
+You need an Apple Silicon Mac with macOS 15 or later. Download `Afterglow-v….zip` from the
+[latest release](https://github.com/Keshav-Madhav/afterglow/releases/latest), unzip it, move Afterglow to your
+Applications folder and open it (the first time, Control-click it and choose Open: it isn't notarized). From then on it
+keeps itself up to date. With [Tidewall](https://tidewall.keshav-madhav.com) installed, its Add-ons page gets it for you.
+
+Or build it from source, which takes under a minute, with the Xcode command-line tools (`xcode-select --install`):
 
     git clone https://github.com/Keshav-Madhav/afterglow.git
     cd afterglow
@@ -26,12 +30,16 @@ macOS 15 or later and the Xcode command-line tools (`xcode-select --install`).
 
 It is signed ad-hoc with a fixed identity, so macOS keeps the sound permission across rebuilds. The catch: another
 program on this Mac could claim the same identity and inherit that permission. Signing with your own certificate
-closes that: `SIGN_ID="My Certificate" ./build.sh install`.
+closes that: `SIGN_ID="My Certificate" ./build.sh install`. A build of your own never updates itself.
+
+Releases are made by `tools/release.sh X.Y.Z`: GitHub Actions builds, signs and publishes them
+(`.github/workflows/release.yml`; its secrets come from `tools/setup-secrets.sh`).
 
 ## Use
 
 It lives in the menu bar (the filled rectangle). Works with any app that shows up in the
-system's Now Playing: YouTube Music, Apple Music, Spotify, browsers.
+system's Now Playing: YouTube Music, Apple Music, Spotify, browsers. Its panel shows what's playing and the main
+switch, then a row each for the cover, the lyrics and the light, each unfolding its fine-tuning; More holds the rest.
 
 Browsers hand over small covers (150-544 px), and Firefox and Zen often none: when a page sends the same song
 info twice, they remove the cover and never put it back ([why](docs/firefox-artwork-bug.md)). So Afterglow looks
@@ -50,7 +58,15 @@ the keyboard, and never changes your wallpaper settings.
 
 ## With Tidewall
 
-[Tidewall](https://github.com/Keshav-Madhav/tidewall) is a live wallpaper that flows around your windows. Afterglow draws just above Tidewall's wall and below
+[Tidewall](https://tidewall.keshav-madhav.com) is a live wallpaper that flows around your windows, and Afterglow is
+its first add-on: installed on its own, or from Tidewall's Add-ons page. Tidewall starts it with itself and shows all
+its settings on Afterglow's page in Tidewall's Settings (from `Resources/TidewallAddon.json`); a change on either
+side shows on both, and Afterglow stays the only one that writes its settings. Tidewall's menu can carry Afterglow's
+controls instead of a second icon ("Tidewall only", the default; "Both icons" keeps Afterglow's own). Afterglow's icon
+comes back the moment Tidewall quits. The messages are distributed notifications, described in `Sources/Addon.swift`
+and Tidewall's `docs/ADDONS.md`; they carry only settings, never what's playing.
+
+Afterglow draws just above Tidewall's wall and below
 your icons, so without music the wall shows as usual and the light runs over it. While a cover is fully up it hides
 the wall, and says so: the distributed notification `app.afterglow.covers` carries the hidden screens' display ids
 (`displays`, empty when none) and how many seconds that holds (`for`; renewed every 10 s). Tidewall (from its next

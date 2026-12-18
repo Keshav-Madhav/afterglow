@@ -1,0 +1,119 @@
+name: Release
+# Runs when tools/release.sh pushes a version tag. Two jobs, so the update key never shares a machine with the build:
+#   build:   (environment "codesign": the code-signing certificate, v* tags only) builds the release app on Apple
+#            silicon, signs it with that certificate (Tidewall's own: the same identity every release, so macOS keeps
+#            Afterglow's sound permission across updates), runs the offline checks, zips it, and checks the zip exactly
+#            the way the app's updater will. The certificate alone can't ship anything: installed copies take only what
+#            the update key signed.
+#   publish: (environment "release": the update key, v* tags only) signs update.json with tools/update-sign.swift,
+#            verifies it against the public key in Sources/Update.swift, and publishes the release. It runs none of the
+#            repo's build scripts, and keeps no git credentials on disk.
+# Installed copies read releases/latest/download/update.json, so publishing the release IS shipping the update.
+# tools/setup-secrets.sh sets up both environments and their secrets.
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 20
+    environment: codesign
+    env:
+      # the certificate's SHA-1 (Tidewall's: its assets/tidewall-signing-cert.pem). A release must carry exactly this identity
+      SIGN_SHA1: 1873ADEDF0C5887F95CACECD56B3083687235F7A
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5.1.0
+        with:
+          persist-credentials: false
+      - name: Check the version and the runner
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          [ "$(tr -d ' \n' < VERSION)" = "$v" ] || { echo "::error::tag $GITHUB_REF_NAME but VERSION says $(cat VERSION)"; exit 1; }
+          grep -q "^## \[$v\]" CHANGELOG.md || { echo "::error::CHANGELOG.md has no ## [$v] section"; exit 1; }
+          [ "$(uname -m)" = arm64 ] || { echo "::error::Afterglow is Apple silicon only, and this runner is $(uname -m)"; exit 1; }
+      - name: Load the signing certificate (a throwaway keychain, gone with the runner)
+        env:
+          AFTERGLOW_SIGN_P12: ${{ secrets.AFTERGLOW_SIGN_P12 }}
+          AFTERGLOW_SIGN_PASS: ${{ secrets.AFTERGLOW_SIGN_PASS }}
+        run: |
+          [ -n "$AFTERGLOW_SIGN_P12" ] && [ -n "$AFTERGLOW_SIGN_PASS" ] || { echo "::error::the AFTERGLOW_SIGN_P12 / AFTERGLOW_SIGN_PASS secrets are missing from the codesign environment (tools/setup-secrets.sh)"; exit 1; }
+          kc="$RUNNER_TEMP/sign.keychain-db"; kp=$(openssl rand -hex 24)
+          security create-keychain -p "$kp" "$kc"; security set-keychain-settings -lut 1800 "$kc"; security unlock-keychain -p "$kp" "$kc"
+          (umask 077; echo "$AFTERGLOW_SIGN_P12" | base64 -D > "$RUNNER_TEMP/sign.p12")
+          security import "$RUNNER_TEMP/sign.p12" -k "$kc" -P "$AFTERGLOW_SIGN_PASS" -T /usr/bin/codesign -f pkcs12 >/dev/null
+          rm -f "$RUNNER_TEMP/sign.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$kp" "$kc" >/dev/null
+          # codesign finds the private key only through the search list (the runner's own, thrown away with it)
+          security list-keychains -d user -s "$kc" $(security list-keychains -d user | tr -d '"')
+          security find-identity -p codesigning "$kc" | grep -q "$SIGN_SHA1" || { echo "::error::the certificate in the secret isn't $SIGN_SHA1"; exit 1; }
+          echo "AFTERGLOW_SIGN_KEYCHAIN=$kc" >> "$GITHUB_ENV"
+      - name: Build the release app (no warnings), and run the offline checks
+        run: |
+          RELEASE=1 SIGN_ID="$SIGN_SHA1" SIGN_KEYCHAIN="$AFTERGLOW_SIGN_KEYCHAIN" ./build.sh 2>&1 | tee build.log
+          ! grep -q "warning:" build.log || { echo "::error::the build has warnings"; exit 1; }
+          a=build/Afterglow.app/Contents/MacOS/Afterglow
+          for c in manifest update move words songs; do "$a" --check "$c" || { echo "::error::--check $c failed"; exit 1; }; done
+      - name: Unload the signing certificate
+        if: always()
+        run: '[ -z "${AFTERGLOW_SIGN_KEYCHAIN:-}" ] || security delete-keychain "$AFTERGLOW_SIGN_KEYCHAIN" || true'
+      - name: Zip, and check it the way the updater will
+        run: |
+          v="${GITHUB_REF_NAME#v}"; z="Afterglow-${GITHUB_REF_NAME}.zip"
+          ditto -c -k --keepParent build/Afterglow.app "$z"
+          mkdir check && ditto -x -k "$z" check
+          a=check/Afterglow.app
+          [ "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' $a/Contents/Info.plist)" = app.afterglow ] || { echo "::error::bundle id"; exit 1; }
+          [ "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' $a/Contents/Info.plist)" = "$v" ] || { echo "::error::bundle version"; exit 1; }
+          codesign --verify --deep --strict "$a" || { echo "::error::code signature doesn't verify after the zip round trip"; exit 1; }
+          sha1=$(echo "$SIGN_SHA1" | tr 'A-F' 'a-f')
+          codesign --verify -R="identifier \"app.afterglow\" and certificate root = H\"$sha1\"" "$a" || { echo "::error::not signed with the release certificate (macOS would ask everyone for the sound permission again)"; exit 1; }
+          lipo -archs $a/Contents/MacOS/Afterglow | grep -q arm64 || { echo "::error::no Apple-silicon code"; exit 1; }
+          [ -f $a/Contents/Resources/TidewallAddon.json ] || { echo "::error::no Tidewall manifest"; exit 1; }
+          awk -v v="$v" '$0 ~ "^## \\[?"v {f=1; next} /^## / {f=0} f' CHANGELOG.md > notes.md
+          ls -la "$z"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f   # v6.0.0
+        with:
+          name: release
+          path: |
+            Afterglow-${{ github.ref_name }}.zip
+            notes.md
+          if-no-files-found: error
+          retention-days: 3
+
+  publish:
+    needs: build
+    runs-on: macos-15
+    timeout-minutes: 15
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5.1.0 (only the signer and the public key are used)
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            tools/update-sign.swift
+            Sources/Update.swift
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131   # v7.0.0
+        with:
+          name: release
+      - name: Sign the update
+        env:
+          AFTERGLOW_UPDATE_KEY: ${{ secrets.AFTERGLOW_UPDATE_KEY }}
+        run: |
+          [ -n "$AFTERGLOW_UPDATE_KEY" ] || { echo "::error::the AFTERGLOW_UPDATE_KEY secret is missing from the release environment (tools/setup-secrets.sh)"; exit 1; }
+          v="${GITHUB_REF_NAME#v}"; z="Afterglow-${GITHUB_REF_NAME}.zip"
+          url="https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/$z"
+          swift tools/update-sign.swift sign "$z" "$v" "$url" notes.md > update.json
+          pub=$(sed -n 's/.*static let publicKey = "\([^"]*\)".*/\1/p' Sources/Update.swift)
+          [ -n "$pub" ] || { echo "::error::no public key in Sources/Update.swift"; exit 1; }
+          swift tools/update-sign.swift verify "$z" update.json "$pub"   # the app will accept it
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "Afterglow-${GITHUB_REF_NAME}.zip" update.json -R "$GITHUB_REPOSITORY" \
+            --title "Afterglow ${GITHUB_REF_NAME#v}" --notes-file notes.md --verify-tag

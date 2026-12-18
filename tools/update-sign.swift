@@ -8,6 +8,7 @@
 //   AFTERGLOW_UPDATE_KEY=<base64 private> swift tools/update-sign.swift sign <zip> <version> <url> <notes-file>
 //                                                                → prints update.json
 //   swift tools/update-sign.swift verify <zip> <update.json> <base64 public>   → checks a signed release
+//   swift tools/update-sign.swift public <private-key-file>      → prints the key's public half (to compare with the app's)
 //
 // The signature covers every field the app acts on: the version, the zip's SHA-256 and size, the minimum macOS and the
 // notes (by their SHA-256), after the line "afterglow-update-v1", so nothing signed for another purpose (Tidewall's own
@@ -61,5 +62,10 @@ case "verify":
   guard size(a[2]) == n else { die("size mismatch") }
   guard pub.isValidSignature(sig, for: message(version, sha, n, os, notes)) else { die("BAD signature") }
   print("ok: \(version) \(sha)")
-default: die("usage: keygen | sign | verify")
+case "public":
+  guard a.count == 3, let text = try? String(contentsOfFile: (a[2] as NSString).expandingTildeInPath, encoding: .utf8),
+        let raw = Data(base64Encoded: text.trimmingCharacters(in: .whitespacesAndNewlines)),
+        let key = try? Curve25519.Signing.PrivateKey(rawRepresentation: raw) else { die("usage: public <private-key-file> (a key keygen wrote)") }
+  print(key.publicKey.rawRepresentation.base64EncodedString())
+default: die("usage: keygen | sign | verify | public")
 }
