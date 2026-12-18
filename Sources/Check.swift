@@ -1,5 +1,6 @@
 import AVFoundation
 import AppKit
+import CoreImage
 import CryptoKit
 import Metal
 import SwiftUI
@@ -36,6 +37,12 @@ import SwiftUI
 /// `Afterglow --check preview <out.jpg> [album]` draws the picture Tidewall's catalogue shows (Resources/Preview.jpg): a made
 /// cover (no real artwork), an invented lyric line and the light, on a desktop.
 /// `Afterglow --check move` moves made-up settings between two scratch domains as 1.1 moves them from local.afterglow.
+/// `Afterglow --check fullscreen` opens Full Screen far outside every display, with an invented song: the window, the
+/// desktop under it resting, the controls and pointer going after 2.5 s of stillness and coming back with the mouse, its
+/// keys, a seek, and leaving it (the desktop draws again). It never takes the keyboard or hides your pointer.
+/// `Afterglow --check fullscreen-shots <folder>` draws Full Screen's three layouts at 2560×1600 with the real renderer (a
+/// made cover, an invented song and lines), controls shown and gone, on a dark and a light cover, and with nothing
+/// playing: JPEGs and an index.html beside them.
 /// The offline checks keep their settings in a scratch domain (`app.afterglow.check`), never in yours.
 enum Check {
     static func run(_ args: [String]) -> Int32 {
@@ -65,7 +72,9 @@ enum Check {
             case "preview": try preview(Array(args.dropFirst(2)))
             case "shots": try shots(args.count > 2 ? args[2] : "shots")
             case "update": return try update(args.count > 2 ? args[2] : nil)
-            default: print("render | film | panel | buttons | settings | beats | song | notch | align | clicks | words | position | songs | lock | cover | sound | lettering | move | addon | shots | update | manifest | preview"); return 2
+            case "fullscreen": return try fullscreen()
+            case "fullscreen-shots": try fullscreenShots(args.count > 2 ? args[2] : "fullscreen")
+            default: print("render | film | panel | buttons | settings | beats | song | notch | align | clicks | words | position | songs | lock | cover | sound | lettering | move | addon | shots | update | manifest | preview | fullscreen | fullscreen-shots"); return 2
             }
             return 0
         } catch { print("failed: \(error)"); return 1 }
@@ -736,6 +745,10 @@ enum Check {
         send(Addon.Name.action, ["id": id, "action": "checkUpdate"])
         RunLoop.main.run(until: Date().addingTimeInterval(0.8))
         say(said.contains("[addon] action checkUpdate"), "the checkUpdate action arrives")
+        send(Addon.Name.action, ["id": id, "action": "fullscreen"])
+        RunLoop.main.run(until: Date().addingTimeInterval(0.8))
+        say(said.contains("[addon] action fullscreen") && said.contains("[fullscreen] opens on the display with the pointer"),
+            "the fullscreen action arrives (a test copy only says what it would open)")
         send(Addon.Name.action, ["id": id, "action": "quit"])
         let end = Date().addingTimeInterval(5)
         while app.isRunning && Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
@@ -990,6 +1003,10 @@ enum Check {
         let fields = Set(Settings.fields.map(\.key))
         say(Set(keys) == fields, "the manifest names exactly Settings' fields" + (Set(keys) == fields ? "" : ": missing \(fields.subtracting(keys).sorted()), unknown \(Set(keys).subtracting(fields).sorted())"))
         say(((m["menu"] as? [String]) ?? []).allSatisfy { keys.contains($0) } && (m["menu"] as? [String])?.isEmpty == false, "the menu names settings it has")
+        let actions = m["actions"] as? [[String: Any]] ?? []
+        say(actions.allSatisfy { a in (a["action"] as? String).map(Addon.actions.contains) == true && !((a["label"] as? String) ?? "").isEmpty }
+            && actions.contains { $0["action"] as? String == "fullscreen" },
+            "actions name ones it takes, each with a label, Full Screen among them (\(actions.compactMap { $0["action"] as? String }.joined(separator: ", ")))")
 
         let s = Settings.shared                   // (the checks' own domain: every value is its default)
         func number(_ v: Any?) -> Double? {
@@ -1127,5 +1144,272 @@ enum Check {
             quality -= 0.06
         } while bytes >= 290_000 && quality > 0.4
         print("drew \(out): \(Int(size.width))×\(Int(size.height)), \(bytes / 1000) KB, \(style.rawValue), album \(song.album)")
+    }
+
+    /// Full Screen, far outside every display: see the header.
+    private static func fullscreen() throws -> Int32 {
+        let app = NSApplication.shared
+        app.setActivationPolicy(.accessory)
+        UserDefaults.standard.register(defaults: ["drawHidden": true])        // (this run only) the pretend desktop counts as seen
+        var fails = 0
+        func say(_ ok: Bool, _ what: String) { print(ok ? "PASS " : "FAIL ", what); fflush(stdout); if !ok { fails += 1 } }
+        func wait(_ s: Double) { RunLoop.main.run(until: Date().addingTimeInterval(s)) }
+        func until(_ t: Double) { let left = t - CACurrentMediaTime(); if left > 0 { wait(left) } }
+        let r = try Renderer(shaderSource: App.shaderSource()), scene = Scene(loader: ArtworkLoader(renderer: r)), s = Settings.shared
+        scene.audio.simulated = true
+        var asked: [NowPlaying.Command] = []
+        scene.control = { asked.append($0) }
+        // nothing real: an invented song, with a cover made on this Mac
+        let song = Track(title: "Paper Lanterns", artist: "The Quiet Coast", album: "Night Ferry", artKey: "made", playing: true, length: 228,
+                         at: 40, when: Date().timeIntervalSince1970, canSeek: true)
+        scene.update(song, art: MadeCover.make(for: song, side: 800))
+        let loaded = Date().addingTimeInterval(8)
+        while scene.art == nil && Date() < loaded { wait(0.05) }
+        say(scene.art != nil, "an invented song with a made cover is playing")
+
+        // a pretend desktop, far outside every display
+        let deskFrame = NSRect(x: -30000, y: -30000, width: 1512, height: 982)
+        let desk = NSWindow(contentRect: deskFrame, styleMask: .borderless, backing: .buffered, defer: false)
+        let wall = SceneView(scene: scene, renderer: r, role: .wallpaper)
+        wall.frame = NSRect(origin: .zero, size: deskFrame.size)
+        desk.contentView = wall
+        desk.orderBack(nil)
+        wait(0.3)
+        say(wall.drawing, "the desktop draws while the song plays")
+
+        var rests: [String] = [], hides = 0
+        let fs = FullScreen(scene: scene, renderer: r)
+        fs.activates = false                                    // never takes the keyboard from you
+        fs.hidePointer = { hides += 1 }                         // ...nor hides your pointer
+        fs.onRest = { key, id, on in
+            rests.append("\(key) \(id) \(on ? "rests" : "draws")")
+            if key == "DESK" { wall.resting = on }
+        }
+        let frame = NSRect(x: -20000, y: -20000, width: 1512, height: 982)
+        func open() { fs.open(frame: frame, key: "DESK", display: 7) }
+        func press(_ w: NSWindow, _ code: UInt16, _ c: String, _ mods: NSEvent.ModifierFlags = []) {
+            w.sendEvent(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: mods, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber,
+                                         context: nil, characters: c, charactersIgnoringModifiers: c, isARepeat: false, keyCode: code)!)
+            wait(0.05)
+        }
+        let t0 = CACurrentMediaTime()
+        open()
+        wait(0.4)
+        guard let w = fs.window else { say(false, "it opens"); return 1 }
+        say(w.frame == frame && w.level == .mainMenu && w.isOpaque && w.styleMask == .borderless,
+            "it opens: one opaque borderless window over the whole display, at the menu bar's level")
+        say((w.contentView?.subviews.first as? SceneView)?.role == .fullscreen && w.contentView?.subviews.count == 2 && scene.fullscreen,
+            "it draws the scene itself, with the lyrics, the song and its controls over it")
+        say(rests == ["DESK 7 rests"] && !wall.drawing, "the desktop under it rests (no frames), and Tidewall would be told display 7 is covered")
+        say(!NSApp.isActive, "the check took no keyboard")
+        if let p = FullScreen.pointerScreen { say(NSMouseInRect(NSEvent.mouseLocation, p.frame, false), "it would open on the display with the pointer (\(p.localizedName))") }
+
+        // the controls and the pointer
+        until(t0 + 2.2)
+        say(fs.controlsShown && hides == 0, "2.2 s after it opens, the controls are still there")
+        until(t0 + 2.8)
+        say(!fs.controlsShown, "after 2.5 s of stillness they're gone (the pointer too, when it's over the window)")
+        func move() {
+            w.contentView?.mouseMoved(with: NSEvent.mouseEvent(with: .mouseMoved, location: NSPoint(x: 400, y: 300), modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0)!)
+        }
+        move()
+        wait(0.05)
+        say(fs.controlsShown, "the mouse moves: they're back at once")
+        let t1 = CACurrentMediaTime()
+        until(t1 + 1.5)
+        move()
+        until(t1 + 3.6)
+        say(fs.controlsShown, "a move 1.5 s later starts the 2.5 s again (still there at 3.6 s)")
+        until(t1 + 4.3)
+        say(!fs.controlsShown, "...and they go 2.5 s after that move")
+        move()
+        fs.overControls = true
+        let t2 = CACurrentMediaTime()
+        until(t2 + 3.2)
+        say(fs.controlsShown, "the pointer resting on the controls keeps them")
+        fs.overControls = false
+        until(t2 + 3.2 + 2.8)
+        say(!fs.controlsShown, "off them, they go 2.5 s later")
+
+        // keys
+        press(w, 49, " ")
+        say(fs.controlsShown, "a key brings the controls, so you see what it did")
+        press(w, 123, "\u{F702}", [.numericPad, .function])
+        press(w, 124, "\u{F703}", [.numericPad, .function])
+        say(asked == [.playPause, .back, .next], "Space, ← and →: play or pause, previous, next (\(asked.map { "\($0)" }.joined(separator: ", ")))")
+        let before = s.lyrics
+        press(w, 37, "l")
+        say(s.lyrics == !before && fs.toast == (before ? "Lyrics off" : "Lyrics: \(s.lyricsStyle.rawValue)"), "L switches the lyrics \(before ? "off" : "on"), and says so (\(fs.toast ?? "nothing"))")
+        press(w, 37, "l")
+        say(s.lyrics == before, "L again switches them back")
+        asked = []
+        fs.control(.seek(100))
+        say(asked == [.seek(100)] && abs(fs.shownPosition() - 100) < 0.3, "a seek is passed on, and the line stands there until the player says where it went")
+
+        // the ways out
+        press(w, 3, "f")
+        wait(0.5)
+        say(!fs.isOpen && !w.isVisible && rests.last == "DESK 7 draws" && wall.drawing && !scene.fullscreen, "F leaves: the window goes, and the desktop under it draws again")
+        for (code, c, mods, name) in [(UInt16(53), "\u{1b}", NSEvent.ModifierFlags(), "Esc"), (3, "f", [.control, .command], "⌃⌘F"), (13, "w", .command, "⌘W")] {
+            open()
+            wait(0.2)
+            if let w = fs.window { press(w, code, c, mods) }
+            wait(0.4)
+            say(!fs.isOpen && wall.drawing && !scene.fullscreen, "\(name) leaves too")
+        }
+
+        // Cover as wallpaper off: Full Screen still shows the cover, the desktop doesn't
+        s.showCover = false
+        open()
+        wait(0.2)
+        say(scene.coverWanted && !scene.desktopCover, "with Cover as wallpaper off, Full Screen still shows the cover, and the desktop doesn't")
+        fs.close()
+        wait(0.4)
+        say(!scene.coverWanted && scene.desktopCover, "...and once it's gone, the desktop follows its own setting again")
+        s.showCover = true
+        say(rests.filter { $0.hasSuffix("rests") }.count == rests.filter { $0.hasSuffix("draws") }.count && hides == 0,
+            "every rest it began was ended (\(rests.count / 2) times in and out), and your pointer was never hidden")
+        desk.orderOut(nil)
+        return fails == 0 ? 0 : 1
+    }
+
+    /// Full Screen's three layouts, drawn off screen: see the header.
+    private static func fullscreenShots(_ dir: String) throws {
+        let app = NSApplication.shared
+        app.setActivationPolicy(.accessory)
+        try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        let r = try Renderer(shaderSource: App.shaderSource()), size = CGSize(width: 1280, height: 800), scale = 2, s = Settings.shared
+        let w = Int(size.width) * scale, h = Int(size.height) * scale, all = CGRect(x: 0, y: 0, width: w, height: h)
+        func wait(_ t: Double) { RunLoop.main.run(until: Date().addingTimeInterval(t)) }
+        // nothing real: covers made on this Mac for invented songs, and invented lines
+        let lrc = "[00:00.00] we kept the lanterns burning\n[00:04.00] long after the ferry left\n[00:08.50] the harbour hums in amber\n[00:13.00] and the tide forgets our names"
+        func luminance(_ d: Data) -> Double {
+            guard let img = CoverFinder.small(d, 32), let c = CGContext(data: nil, width: 32, height: 32, bitsPerComponent: 8, bytesPerRow: 128,
+                                                                        space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return 0 }
+            c.draw(img, in: CGRect(x: 0, y: 0, width: 32, height: 32))
+            let p = c.data!.assumingMemoryBound(to: UInt8.self)
+            return (0..<1024).reduce(0.0) { $0 + 0.2126 * Double(p[$1 * 4]) + 0.7152 * Double(p[$1 * 4 + 1]) + 0.0722 * Double(p[$1 * 4 + 2]) } / 1024 / 255
+        }
+        /// Of a few invented albums, the darkest or the lightest cover MadeCover makes for this artist.
+        func album(_ artist: String, lightest: Bool) -> (name: String, data: Data, light: Double) {
+            let all = ["Night Ferry", "Amber Hours", "Low Tide", "Glasshouse", "Summer Static", "Coastline", "Westward", "Paper Moon", "Saltwater",
+                       "Lantern Season", "Blue Hour", "Orchard"].compactMap { a in MadeCover.make(for: Track(title: "x", artist: artist, album: a)).map { (a, $0, luminance($0)) } }
+            return (lightest ? all.max { $0.2 < $1.2 } : all.min { $0.2 < $1.2 })!
+        }
+        func stage(_ t: Track, _ art: Data?) -> (Scene, FullScreen) {
+            let scene = Scene(loader: ArtworkLoader(renderer: r))
+            scene.audio.simulated = true
+            if let art {
+                scene.update(t, art: art)
+                let end = Date().addingTimeInterval(8)
+                while scene.art == nil && Date() < end { wait(0.05) }
+                scene.words.show(Lyrics(lrc: lrc, length: Double(t.length)))
+                scene.words.song = t.name
+                scene.pretendPosition = 6.2 - Scene.lead         // a moment into the second line
+            }
+            let base = CACurrentMediaTime()
+            for i in 0...240 { scene.advance(to: base + Double(i) / 60) }            // four seconds of its clock: the cover up, the words in
+            let fs = FullScreen(scene: scene, renderer: r)
+            fs.position = { 72 }
+            return (scene, fs)
+        }
+        func background(_ scene: Scene) -> CGImage {
+            var u = scene.uniforms(size: size, scale: CGFloat(scale), coverLayer: true, rimLayer: true, lock: false, notch: .zero)
+            u.titleShade = 1                                     // (as Full Screen's own layer draws it)
+            if scene.track.playing { (u.light, u.head, u.arc, u.travel, u.volume, u.band, u.bass, u.swell) = (1, 0.86, 0.7, 0.85, 1, 1, 0.5, 0.35) }  // the light mid-beat
+            let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: Renderer.format, width: w, height: h, mipmapped: false)
+            d.usage = [.renderTarget, .shaderRead]
+            d.storageMode = .shared
+            let t = r.device.makeTexture(descriptor: d)!
+            let b = r.queue.makeCommandBuffer()!
+            r.encode(u, old: scene.oldCover, new: scene.newCover, into: t, buffer: b)
+            b.commit(); b.waitUntilCompleted()
+            var px = [UInt8](repeating: 0, count: w * h * 4)
+            t.getBytes(&px, bytesPerRow: w * 4, from: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0)
+            let info = CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue
+            return CGContext(data: &px, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpace(name: CGColorSpace.displayP3)!, bitmapInfo: info)!.makeImage()!
+        }
+        func write(_ name: String, _ scene: Scene, _ fs: FullScreen) throws {
+            let top: CGImage? = MainActor.assumeIsolated {
+                let ir = ImageRenderer(content: FullScreenView(fs: fs, scene: scene, size: size))
+                ir.scale = CGFloat(scale)
+                ir.isOpaque = false
+                return ir.cgImage
+            }
+            let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.displayP3)!,
+                              bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+            c.setFillColor(CGColor(gray: 0, alpha: 1))           // the window's own black, under the scene
+            c.fill(all)
+            c.draw(background(scene), in: all)
+            if let top { c.draw(top, in: all) } else { print("FAIL  no controls drawn for \(name)") }
+            let url = URL(fileURLWithPath: dir).appendingPathComponent(name + ".jpg")
+            guard let image = c.makeImage(), let d = CGImageDestinationCreateWithURL(url as CFURL, "public.jpeg" as CFString, 1, nil) else { throw Failure("can't write \(name)") }
+            CGImageDestinationAddImage(d, image, [kCGImageDestinationLossyCompressionQuality: 0.9] as CFDictionary)
+            guard CGImageDestinationFinalize(d) else { throw Failure("can't write \(name)") }
+            print("drew \(name).jpg \(w)×\(h)")
+        }
+
+        (s.lyricsStyle, s.lyricsSize, s.lyricsWeight, s.lyricsMotion, s.lyrics) = (LyricsStyle(rawValue: UserDefaults.standard.string(forKey: "shotStyle") ?? "") ?? .words, 1, .bold, .lively, true)
+        let now = Date().timeIntervalSince1970
+        let darkArtist = "The Quiet Coast", lightArtist = "Marigold Avenue"
+        let dark = album(darkArtist, lightest: false), light = album(lightArtist, lightest: true)
+        // MadeCover only makes dusks, so for a light cover (white is common on real ones, and the hard case for white
+        // controls) the lightest one is lightened by 2 EV: still made here, still no real artwork
+        guard let raw = CIImage(data: light.data), let pale = CIContext().createCGImage(raw.applyingFilter("CIExposureAdjust", parameters: ["inputEV": 2.0])
+                .applyingFilter("CIColorControls", parameters: ["inputSaturation": 0.8, "inputContrast": 0.85]), from: raw.extent),
+              let paleData = NSBitmapImageRep(cgImage: pale).representation(using: .jpeg, properties: [.compressionFactor: 0.92]) else { throw Failure("no pale cover") }
+        let covers = [
+            (name: "dark", track: Track(title: "Paper Lanterns", artist: darkArtist, album: dark.name, artKey: "made-dark", playing: true, length: 228, at: 72, when: now, canSeek: true),
+             art: dark.data, brightness: 0.85, note: String(format: "a dark made cover (album “%@”, %.0f%% light), brightness as set (85%%)", dark.name, dark.light * 100)),
+            (name: "light", track: Track(title: "Salt and Honey", artist: lightArtist, album: light.name, artKey: "made-light", playing: true, length: 251, at: 72, when: now, canSeek: true),
+             art: paleData, brightness: 1.0, note: String(format: "a light cover: the lightest made one (album “%@”) lightened 2 EV, %.0f%% light, at full brightness", light.name, luminance(paleData) * 100)),
+        ]
+        let layouts: [(FullScreenLayout, String)] = [(.cinematic, "A"), (.split, "B"), (.minimal, "C")]
+        var drawn: [String: String] = [:]                       // file: what it shows
+        for v in covers {
+            s.brightness = v.brightness
+            let (scene, fs) = stage(v.track, v.art)
+            for (layout, letter) in layouts {
+                s.fullscreenLayout = layout
+                for shown in v.name == "dark" ? [true, false] : [true] {
+                    fs.pretend(controls: shown)
+                    let file = "\(letter)-\(v.name)-\(shown ? "controls" : "still")"
+                    try write(file, scene, fs)
+                    drawn[file] = "\(layout.rawValue), \(shown ? "controls shown (the pointer moved)" : "controls gone (2.5 s still)"), \(v.note)"
+                }
+            }
+        }
+        s.brightness = 0.85
+        let (idle, idleFS) = stage(Track(), nil)
+        s.fullscreenLayout = .cinematic
+        idleFS.pretend(controls: true)
+        try write("idle", idle, idleFS)
+        drawn["idle"] = "Nothing playing (the same in every layout), controls shown"
+
+        // the contact page
+        let pick = UserDefaults.standard.string(forKey: "pick"), why = UserDefaults.standard.string(forKey: "why")
+        var html = "<!doctype html><meta charset=utf-8><title>Afterglow Full Screen: three layouts</title><style>"
+            + "body{font:14px -apple-system,system-ui;margin:28px;background:#141416;color:#e8e6e3}h1{font-size:22px;margin:0 0 6px}"
+            + "p{max-width:980px;line-height:1.45;color:#bdbab5}.pick{background:#2a2433;border:1px solid #6b4fa8;border-radius:10px;padding:12px 16px;color:#f1ecff;max-width:980px}"
+            + "h2{font-size:18px;margin:34px 0 4px}h2 b{display:inline-block;width:28px;height:28px;line-height:28px;text-align:center;border-radius:6px;background:#e8e6e3;color:#141416;margin-right:8px}"
+            + ".row{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:10px}figure{margin:0}img{width:100%;display:block;border-radius:6px}"
+            + "figcaption{font-size:12px;color:#9c9893;margin-top:5px}a{color:inherit}</style>"
+            + "<h1>Afterglow Full Screen: three layouts</h1><p>Drawn by <code>Afterglow --check fullscreen-shots</code> at 2560×1600 (a 1280×800 pt display at 2×): "
+            + "the background is the real renderer's frame, exactly as the desktop draws it; the lyrics, the song and the controls are Full Screen's own views. "
+            + "Nothing real: covers made on this Mac (MadeCover) for invented songs and artists, and invented lyric lines, in the Words style a moment into the second line. "
+            + "The controls are white on the picture in every layout (they don't follow light or dark mode), so “light and dark” here means a dark cover and a light one. "
+            + "MadeCover only makes dusks, so the light one is a made cover lightened by 2 EV, standing in for the white covers real albums often have. Click any picture for full size.</p>"
+        if let pick, let why { html += "<p class=pick><b>My pick: \(pick).</b> \(why)</p>" }
+        for (layout, letter) in layouts {
+            html += "<h2><b>\(letter)</b>\(layout.rawValue)</h2><p>\(layout.about)</p><div class=row>"
+            for file in ["\(letter)-dark-controls", "\(letter)-dark-still", "\(letter)-light-controls"] {
+                html += "<figure><a href=\"\(file).jpg\"><img src=\"\(file).jpg\" alt=\"\(drawn[file] ?? file)\"></a><figcaption>\(drawn[file] ?? file)</figcaption></figure>"
+            }
+            html += "</div>"
+        }
+        html += "<h2>Nothing playing</h2><div class=row><figure><a href=\"idle.jpg\"><img src=\"idle.jpg\" alt=\"Nothing playing\"></a><figcaption>\(drawn["idle"] ?? "")</figcaption></figure></div>"
+        try html.write(toFile: (dir as NSString).appendingPathComponent("index.html"), atomically: true, encoding: .utf8)
+        print("wrote index.html")
     }
 }

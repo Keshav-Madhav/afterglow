@@ -3,7 +3,7 @@
 // Since macOS 15.4 only Apple-signed programs may ask the system "what is playing?".
 // /usr/bin/perl is Apple-signed, so the app starts perl, perl loads this small library, and
 // this library asks. It reads title, artist, album, artwork and play state, and passes on the
-// app's playback buttons (play, next, back, skip). It opens no network connection and writes no files.
+// app's playback buttons (play, next, back, skip, seek). It opens no network connection and writes no files.
 
 #import <Foundation/Foundation.h>
 #import <CoreFoundation/CoreFoundation.h>
@@ -45,6 +45,8 @@ static void emit(NSDictionary *info, BOOL playing, NSString *app) {
         @"when": @([info[@"kMRMediaRemoteNowPlayingInfoTimestamp"] isKindOfClass:NSDate.class] ? [info[@"kMRMediaRemoteNowPlayingInfoTimestamp"] timeIntervalSince1970] : 0),
         @"rate": @([info[@"kMRMediaRemoteNowPlayingInfoPlaybackRate"] doubleValue]),
         @"length": @((NSInteger)[info[@"kMRMediaRemoteNowPlayingInfoDuration"] doubleValue]),
+        // Whether "seek" can be passed on at all (whether the player honours it, nothing here says).
+        @"canSeek": @(seekTo != NULL),
     } mutableCopy];
     NSData *head = [NSJSONSerialization dataWithJSONObject:out options:NSJSONWritingSortedKeys error:nil];
     NSString *line = [[NSString alloc] initWithData:head encoding:NSUTF8StringEncoding];
@@ -77,7 +79,8 @@ static void refresh(void) {
     });
 }
 
-// One command per line on stdin: "play" (toggles), "next", "back", or "skip <seconds>".
+// One command per line on stdin: "play" (toggles), "next", "back", "skip <seconds>" (from where it is now), or
+// "seek <seconds>" (to that point of the song).
 static void obey(NSString *line) {
     NSArray<NSString *> *w = [line componentsSeparatedByString:@" "];
     if ([w[0] isEqual:@"play"] && sendCommand) sendCommand(2, nil);
@@ -94,6 +97,13 @@ static void obey(NSString *line) {
             double end = [info[@"kMRMediaRemoteNowPlayingInfoDuration"] doubleValue];
             at = MAX(0, at + by);
             seekTo(end > 1 ? MIN(at, end - 1) : at);
+        });
+    } else if ([w[0] isEqual:@"seek"] && w.count == 2 && seekTo) {
+        double to = MAX(0, w[1].doubleValue);
+        if (!isfinite(to)) return;
+        getInfo(queue, ^(CFDictionaryRef raw) {
+            double end = [((__bridge NSDictionary *)raw)[@"kMRMediaRemoteNowPlayingInfoDuration"] doubleValue];
+            seekTo(end > 1 ? MIN(to, end - 1) : to);
         });
     }
 }

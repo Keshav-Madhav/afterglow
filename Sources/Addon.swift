@@ -8,7 +8,8 @@ import Combine
 /// - `app.tidewall.addon.hello` {pid, menuBar: {id: "tidewall" or "both"}}: Tidewall runs; answered with the state.
 /// - `app.tidewall.addon.set` {id, key, value}: one setting, checked, applied live and saved.
 /// - `app.tidewall.addon.action` {id, action, anchor?}: open (the panel, dropped from `anchor`, the screen rect of
-///   Tidewall's menu-bar button), checkUpdate, quit.
+///   Tidewall's menu-bar button), fullscreen (Full Screen on the display with the pointer, or closes it; the manifest's
+///   `actions` names it for Tidewall's menu), checkUpdate, quit.
 /// - `app.tidewall.addon.state` {id, pid, version, values, menuHidden}: at launch, after every change, per hello.
 /// - `app.tidewall.addon.request` {id, request: "openPanel"}: opened again (Finder, Spotlight) while its icon is in
 ///   Tidewall's menu: Tidewall answers with `open` and the anchor of its menu-bar button.
@@ -24,6 +25,8 @@ final class Addon: NSObject, ObservableObject {
     static let id = UserDefaults.standard.string(forKey: "addonID") ?? "afterglow"
     static var isTestCopy: Bool { id != "afterglow" }
     static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
+    /// The actions it takes (`app.tidewall.addon.action`). The manifest's `actions` may name only these.
+    static let actions = ["open", "fullscreen", "checkUpdate", "quit"]
 
     enum Name {
         static let hello = Notification.Name("app.tidewall.addon.hello")
@@ -38,6 +41,7 @@ final class Addon: NSObject, ObservableObject {
     var onGoverned: ((Bool) -> Void)?
     var onOpen: ((NSRect?) -> Void)?
     var onCheckUpdate: (() -> Void)?
+    var onFullScreen: (() -> Void)?
     var onQuit: () -> Void = { NSApp.terminate(nil) }
 
     private let settings: Settings
@@ -102,6 +106,7 @@ final class Addon: NSObject, ObservableObject {
         Addon.log("[addon] action \(what)")
         switch what {
         case "open": onOpen?(Addon.rect(info["anchor"]))
+        case "fullscreen": onFullScreen?()
         case "checkUpdate": onCheckUpdate?()
         case "quit": onQuit()
         default: break

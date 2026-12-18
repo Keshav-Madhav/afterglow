@@ -2,6 +2,18 @@
 
 Each release's section is its notes on GitHub and in the update itself (`tools/release.sh` needs one).
 
+## [1.2.0]
+
+- **Full Screen.** The song on one display and nothing else: its cover as the desktop draws it, the lyrics, the light
+  round the edge, the song's name and its controls. Full Screen in the panel (⌃⌘F while it's open) opens it on the
+  display with the pointer; Esc or F leaves. The controls and the pointer go after 2.5 s of stillness and come back with
+  the mouse. Space plays or pauses, ← and → skip, L turns the lyrics on or off, and the lyrics' style is one click away.
+  Drag the progress line to move through the song, where the player lets it.
+- Three layouts for it, under More: Cinematic, Split (the cover beside the lyrics) and Minimal (only the lyrics).
+- While it's up, the desktop under it rests and Tidewall is told that screen is covered; the display stays awake while
+  music plays. It shows the cover even with Cover as wallpaper off, and keeps it up while paused.
+- Tidewall can open it too: the add-on action `fullscreen`, listed in the manifest's new `actions`.
+
 ## [1.1.0]
 
 - **Works with Tidewall.** Tidewall finds Afterglow, starts it with itself, and shows every one of its settings on

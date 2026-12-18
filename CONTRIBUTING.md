@@ -31,6 +31,8 @@ draw off screen or just compute, so they never disturb what you're doing:
 | `addon` | a pretend Tidewall drives a test copy (`-addonID testglow`, switched off, settings of its own) through hello, set and action, and reads its state back; its icon shows for moments |
 | `shots <folder>` | draws the panel off screen in each state, light and dark, with an `index.html` |
 | `move` | the 1.1 move of settings from `local.afterglow`, on scratch domains |
+| `fullscreen` | opens Full Screen in a window far outside every display, with an invented song: the desktop under it resting, the controls and pointer going after 2.5 s of stillness and coming back with the mouse, its keys, a seek, and every way out (the desktop draws again). It never takes the keyboard or hides your pointer |
+| `fullscreen-shots <folder>` | draws Full Screen's three layouts at 2560×1600 with the real renderer (a made cover, an invented song and lines), controls shown and gone, on a dark and a light cover, and with nothing playing, with an `index.html` (`-shotStyle Lines` for another lyric style) |
 | `preview <out.jpg> [album]` | draws `Resources/Preview.jpg`, the picture Tidewall's catalogue shows: a made cover, invented lines, the light (nothing real) |
 | `update` | update signatures; `tools/update-test.sh` adds a signed test release fetched, checked and staged, tampered ones refused, and the install helper's swap and roll-back on copies |
 

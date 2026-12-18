@@ -10,6 +10,8 @@ final class App: NSObject, NSApplicationDelegate {
     private let notice = CoverNotice()
     private var shownOn: [UInt32] = []                  // the screens with a wallpaper window
     private var lock: LockScreen!
+    private var full: FullScreen!
+    private var fullOn: UInt32?                         // the display Full Screen covers (its desktop rests)
     private var item: NSStatusItem!
     private var dropdown: Dropdown!
     private let addon = Addon()
@@ -28,10 +30,18 @@ final class App: NSObject, NSApplicationDelegate {
         }
         scene = Scene(loader: ArtworkLoader(renderer: renderer))
         lock = LockScreen(scene: scene, renderer: renderer)
-        scene.onHide = { [weak self] hides in guard let self else { return }; self.notice.set(hides && Settings.shared.enabled ? self.shownOn : []) }
+        full = FullScreen(scene: scene, renderer: renderer)
+        full.onRest = { [weak self] key, id, rest in
+            guard let self else { return }
+            fullOn = rest ? id : nil
+            displays.first { $0.key == key }?.rest(rest)
+            tellNeighbours()
+        }
+        scene.onHide = { [weak self] _ in self?.tellNeighbours() }
         scene.onWake = { [weak self] in
             self?.displays.forEach { $0.views.forEach { $0.wake() } }
             self?.lock.refresh()
+            self?.full.wake()
         }
         scene.control = { [weak self] in self?.nowPlaying.send($0) }
 
@@ -42,7 +52,8 @@ final class App: NSObject, NSApplicationDelegate {
         item.button?.sendAction(on: [.leftMouseDown, .rightMouseDown])
         item.isVisible = true                           // (macOS remembers it hidden, from a run that Tidewall governed)
         let watch = AudioWatch(scene.audio), neighbour = Neighbour()
-        dropdown = Dropdown(Panel(scene: scene, audio: watch, neighbour: neighbour, updater: updater, addon: addon))
+        dropdown = Dropdown(Panel(scene: scene, audio: watch, neighbour: neighbour, updater: updater, addon: addon,
+                                  onFullScreen: { [weak self] in self?.toggleFullScreen() }))
         dropdown.onShow = { [weak self] open in
             watch.watch(open)
             if open { neighbour.look() }
@@ -67,6 +78,7 @@ final class App: NSObject, NSApplicationDelegate {
             self?.openPanel(from: anchor)
         }
         addon.onCheckUpdate = { [weak self] in self?.updater.check(manual: true) }
+        addon.onFullScreen = { [weak self] in self?.toggleFullScreen() }
         addon.start()
         if Addon.isTestCopy {                           // (--check addon: SIGUSR1 stands in for opening it again)
             signal(SIGUSR1, SIG_IGN)
@@ -107,11 +119,30 @@ final class App: NSObject, NSApplicationDelegate {
         item.button?.appearsDisabled = !s.enabled
         scene.syncAudio()
         scene.syncAwake()
-        guard s.enabled else { shownOn = []; return notice.set([]) }
+        guard s.enabled else {
+            full.close()                                // (switched off: nothing is drawn, Full Screen included)
+            shownOn = []
+            return tellNeighbours()
+        }
         let screens = NSScreen.screens.filter { !s.hiddenDisplays.contains($0.key) }
         displays = screens.map { DisplayWindows(screen: $0, scene: scene, renderer: renderer, overlay: s.aboveWindows) }
-        shownOn = screens.compactMap { ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value }
-        notice.set(scene.hidesDesktop ? shownOn : [])
+        shownOn = screens.map(\.displayID)
+        if fullOn != nil { displays.first { $0.key == full.screenKey }?.rest(true) }     // (still under Full Screen)
+        tellNeighbours()
+    }
+
+    /// Tidewall rests the screens Afterglow hides completely: under a cover that's fully up, and under Full Screen.
+    private func tellNeighbours() {
+        guard Settings.shared.enabled else { return notice.set([]) }
+        notice.set(Array(Set((scene.hidesDesktop ? shownOn : []) + (fullOn.map { [$0] } ?? []))))
+    }
+
+    /// The panel's Full Screen (⌃⌘F), or Tidewall's `fullscreen`: opens it on the display with the pointer, or leaves it.
+    private func toggleFullScreen() {
+        if Addon.isTestCopy { return Addon.log("[fullscreen] \(full.isOpen ? "closes" : "opens on the display with the pointer")") }   // (shows nothing)
+        dropdown.close()
+        guard full.isOpen || Settings.shared.enabled else { return }
+        full.toggle()
     }
 
     @objc private func togglePanel() {

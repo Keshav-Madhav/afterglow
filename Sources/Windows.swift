@@ -6,7 +6,7 @@ import SwiftUI
 
 /// A Metal-backed view that draws the scene in step with its display.
 final class SceneView: NSView {
-    enum Role { case wallpaper, overlay, lock }
+    enum Role { case wallpaper, overlay, lock, fullscreen }
     private let scene: Scene, renderer: Renderer
     let role: Role
     private let metal = CAMetalLayer()
@@ -18,6 +18,10 @@ final class SceneView: NSView {
     private var shown: (u: Uniforms, old: Cover?, new: Cover?, size: CGSize)?   // what the frame on show was drawn from
     private var notch: NotchWatcher?, lastTick = 0.0
     private static let drawHidden = UserDefaults.standard.bool(forKey: "drawHidden")   // for testing: -drawHidden YES
+    /// Full Screen covers this display: nothing here can be seen, so it draws nothing and lets its frames go.
+    var resting = false { didSet { if resting != oldValue { wake() } } }
+    /// Frames are coming (for the checks).
+    var drawing: Bool { link?.isPaused == false }
 
     init(scene: Scene, renderer: Renderer, role: Role) {
         self.scene = scene; self.renderer = renderer; self.role = role
@@ -57,19 +61,23 @@ final class SceneView: NSView {
     /// Called when anything changes. Drawing stops by itself when nothing moves or nobody can see it.
     func wake() {
         settled = 0
-        if aside, scene.isBusy || !empty { stepBack() }
+        if aside, !resting, scene.isBusy || !empty { stepBack() }
         if slow { slow = false; pace(fullRate) }           // whatever woke it may be about to show: full pace at once
         let seen = window?.occlusionState.contains(.visible) ?? false || role != .wallpaper || SceneView.drawHidden
         // The light above windows is in a layer of its own, where macOS can't say whether it is seen.
-        let dark = LockScreen.screensAsleep || role == .overlay && scene.locked
-        link?.isPaused = !seen || role != .wallpaper && dark
+        let dark = LockScreen.screensAsleep || (role == .overlay || role == .fullscreen) && scene.locked
+        link?.isPaused = !seen || resting || role != .wallpaper && dark
+        if resting {
+            if !shrunk { letGo() }
+            stepAside()
+        }
         // Hidden with nothing to show: the frames go now, not only once it is seen again.
         if link?.isPaused == true, empty, !scene.isBusy {
             if !shrunk { letGo() }
             stepAside()
         }
         // Full-frame lyric styles stop too when neither the desktop nor the lock screen shows them.
-        if role != .overlay { scene.words.shown(by: self, role == .lock ? !dark : seen || scene.locked) }
+        if role != .overlay { scene.words.shown(by: self, role == .lock || role == .fullscreen ? !dark : !resting && (seen || scene.locked)) }
     }
 
     static let tracing = UserDefaults.standard.string(forKey: "trace") != nil
@@ -103,8 +111,9 @@ final class SceneView: NSView {
         let cut = rimHere ? notch?.update(now: now, dt: Float(min(0.1, max(0, now - lastTick))), locked: role == .lock) ?? .zero : .zero
         lastTick = now
         var u = scene.uniforms(size: bounds.size, scale: metal.contentsScale,
-                               coverLayer: role != .overlay, rimLayer: rimHere, lock: role == .lock, notch: cut)
+                               coverLayer: role != .overlay && (role != .wallpaper || scene.desktopCover), rimLayer: rimHere, lock: role == .lock, notch: cut)
         u.notchOpen = rimHere ? notch?.openness ?? 0 : 0
+        if role == .fullscreen { u.titleShade = 1 }              // (its controls and the song sit at the bottom)
         // The very same picture as the frame on show (a still one while lyrics are sung over it): it stays up as it is.
         if let s = shown, s.size == metal.drawableSize, s.old === scene.oldCover, s.new === scene.newCover, SceneView.same(s.u, u) {
             return
@@ -144,8 +153,8 @@ final class SceneView: NSView {
         let noLight = scene.lightGone && !scene.lightWanted
         switch role {
         case .overlay: return noLight
-        case .wallpaper: return scene.coverGone && !scene.coverWanted && (scene.settings.aboveWindows || noLight)
-        case .lock: return false
+        case .wallpaper: return (!scene.desktopCover || scene.coverGone && !scene.coverWanted) && (scene.settings.aboveWindows || noLight)
+        case .lock, .fullscreen: return false
         }
     }
 
@@ -214,9 +223,14 @@ struct TitleView: View {
 final class DisplayWindows {
     private let windows: [NSWindow]
     let views: [SceneView]
+    let key: String                                     // the screen's (NSScreen.key)
     private var observers: [NSObjectProtocol] = []
 
+    /// Full Screen covers this display (true), or has gone or moved to another space (false).
+    func rest(_ on: Bool) { views.forEach { $0.resting = on } }
+
     init(screen: NSScreen, scene: Scene, renderer: Renderer, overlay: Bool) {
+        key = screen.key
         func make(_ role: SceneView.Role) -> (NSWindow, SceneView) {
             let w = NSWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
             w.isOpaque = false
@@ -275,6 +289,7 @@ final class DisplayWindows {
 }
 
 extension NSScreen {
+    var displayID: UInt32 { (deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value ?? 0 }
     var key: String {
         let id = (deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID) ?? 0
         guard let uuid = CGDisplayCreateUUIDFromDisplayID(id)?.takeRetainedValue() else { return localizedName }

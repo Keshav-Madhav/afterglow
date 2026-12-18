@@ -16,6 +16,9 @@
   ],
   "power": { "key": "enabled", "default": true, "help": "The cover, lyrics and light, whenever music plays. Off: nothing is drawn." },
   "menu": ["enabled", "showCover", "lyrics", "lyricsStyle", "motion"],
+  "actions": [
+    { "action": "fullscreen", "label": "Full Screen", "help": "The cover, lyrics and light on the display with the pointer, with the song’s controls and nothing else. Esc leaves." }
+  ],
   "sections": [
     { "title": "Cover", "items": [
       { "key": "showCover", "type": "toggle", "label": "Cover as wallpaper", "help": "The cover of what’s playing fills your desktop.", "default": true },
@@ -55,6 +58,8 @@
     ] },
     { "title": "More", "items": [
       { "key": "keepAwake", "type": "toggle", "label": "Keep screen awake while playing", "help": "Your display doesn’t dim or sleep while music plays.", "default": false },
+      { "key": "fullscreenLayout", "type": "choice", "label": "Full screen layout", "help": "How Full Screen shows the song: Cinematic (big lyrics, controls floating below), Split (the cover beside the lyrics) or Minimal (only the lyrics).",
+        "options": ["Cinematic", "Split", "Minimal"], "default": "Cinematic" },
       { "key": "autoUpdate", "type": "toggle", "label": "Check for updates automatically", "help": "Looks for a new version on GitHub at launch and every 6 hours, and installs it while you’re away. Off: only when you ask.", "default": true }
     ] },
     { "title": "Displays", "items": [

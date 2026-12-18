@@ -208,7 +208,7 @@ final class LockScreen {
     }
 
     private func showOrHide() {
-        let want = locked && scene.settings.enabled && scene.settings.lockScreen && scene.coverWanted
+        let want = locked && scene.settings.enabled && scene.settings.lockScreen && scene.coverWanted && scene.desktopCover
         if want && windows.isEmpty { show() } else if !want && !windows.isEmpty { hide() }
     }
 

@@ -5,6 +5,7 @@ struct Track: Equatable {
     var playing = false
     var length = 0                                  // seconds, 0 when unknown
     var at = 0.0, when = 0.0, rate = 1.0             // it was at `at` seconds at the unix time `when`
+    var canSeek = false                             // the helper can pass on a seek (Full Screen's progress line scrubs)
     /// Browsers say where they are a little late, always by the same amount. Measured with clicks (`--check clicks`):
     /// Zen 0.525 s, Chrome 0.307 s, a native player 0.006 s. Others of the same family are taken to be alike.
     var reportsLate: Double {
@@ -63,7 +64,7 @@ final class NowPlaying {
         process = nil
     }
 
-    enum Command { case playPause, next, back, skip(Int) }
+    enum Command: Equatable { case playPause, next, back, skip(Int), seek(Double) }
     func send(_ c: Command) {
         let line: String
         switch c {
@@ -71,6 +72,7 @@ final class NowPlaying {
         case .next: line = "next"
         case .back: line = "back"
         case .skip(let s): line = "skip \(s)"
+        case .seek(let s): guard s.isFinite else { return }; line = String(format: "seek %.2f", max(0, s))
         }
         guard process?.isRunning == true else { return }
         try? leash?.fileHandleForWriting.write(contentsOf: Data((line + "\n").utf8))
@@ -88,7 +90,7 @@ final class NowPlaying {
 
     private struct Line: Decodable {
         var title, artist, album, app, artKey: String?
-        var playing: Bool?
+        var playing, canSeek: Bool?
         var length: Int?
         var at, when, rate: Double?
         var art: Data?
@@ -103,7 +105,7 @@ final class NowPlaying {
             failures = 0
             onChange?(Track(title: l.title ?? "", artist: l.artist ?? "", album: l.album ?? "", app: l.app ?? "",
                             artKey: l.artKey ?? "", playing: l.playing ?? false, length: l.length ?? 0,
-                            at: l.at ?? 0, when: l.when ?? 0, rate: l.rate ?? 1), l.art)
+                            at: l.at ?? 0, when: l.when ?? 0, rate: l.rate ?? 1, canSeek: l.canSeek ?? false), l.art)
         }
     }
 }

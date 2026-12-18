@@ -8,6 +8,7 @@ import QuartzCore
 final class Scene: ObservableObject {
     @Published private(set) var track = Track()
     @Published private(set) var thumbnail: NSImage?
+    private(set) var art: (key: String, data: Data)?        // the picture the cover on screen was made from (Full Screen shows it)
     @Published private(set) var titleVisible = false
     enum LockStage { case alone, touched, typing, typingLong }
     @Published private(set) var lockStage = LockStage.alone
@@ -47,6 +48,21 @@ final class Scene: ObservableObject {
     var gpu = Atomic(0.0)                          // seconds the GPU spent drawing, for --trace
     private let work = DispatchQueue(label: "afterglow.artwork", qos: .userInitiated)
     var locked = false
+    /// Full Screen is up: the cover stays while it is (paused too, and with Cover as wallpaper off), and its lyrics are
+    /// looked up. The desktop still follows its own settings (`desktopCover`).
+    var fullscreen = false {
+        didSet {
+            guard fullscreen != oldValue else { return }
+            if !fullscreen, !settings.showCover { coverAlpha = 0 }     // (Full Screen's own cover: it never reaches the desktop)
+            lookUp()
+            choose()
+            if !searching { makeCover() }
+            syncAwake()
+            changed()
+        }
+    }
+    /// The desktop draws the cover: not while it's up only for Full Screen.
+    var desktopCover: Bool { settings.showCover || !fullscreen }
     /// Long enough to bridge the gap between two songs. On the lock screen the player stays longer, so play can be pressed again.
     var holdAfterPause: Double { locked ? 120 : 6 }
 
@@ -88,6 +104,7 @@ final class Scene: ObservableObject {
                 guard track.name == t.name, fromPlayer == nil, fromApple == nil, made == nil else { return }
                 hasArt = false
                 thumbnail = nil
+                self.art = nil
                 self.changed()
                 if !searching { makeCover() }
             }
@@ -133,7 +150,7 @@ final class Scene: ObservableObject {
     static let lead = 0.13
 
     private func lookUpLyrics() {
-        guard settings.lyrics, settings.showCover, track.playing, !audio.simulated, !lyricsAsked, CoverFinder.isSong(track, cover: fromPlayer?.data) else { return }
+        guard settings.lyrics, settings.showCover || fullscreen, track.playing, !audio.simulated, !lyricsAsked, CoverFinder.isSong(track, cover: fromPlayer?.data) else { return }
         lyricsAsked = true
         let name = track.name
         lyricsFinder.find(track) { [self] found in
@@ -167,7 +184,7 @@ final class Scene: ObservableObject {
     /// A song with no picture from its player and none from Apple gets one made on this Mac (MadeCover), so it still
     /// shows a cover, its title and its lyrics.
     private func makeCover() {
-        guard settings.enabled, made == nil, fromPlayer == nil, fromApple == nil, settings.showCover, track.playing, !audio.simulated,
+        guard settings.enabled, made == nil, fromPlayer == nil, fromApple == nil, settings.showCover || fullscreen, track.playing, !audio.simulated,
               CoverFinder.isSong(track, cover: nil) else { return }
         let t = track
         work.async { [self] in
@@ -220,6 +237,7 @@ final class Scene: ObservableObject {
                 coverKey = p.key
                 coverName = name
                 caption = track
+                art = (p.key, p.data)
                 thumbnail = icon
                 show(result.cover, result.palette)
                 if p.pixels < 1100 { sharpen(p, result.palette) }
@@ -266,7 +284,8 @@ final class Scene: ObservableObject {
 
     private var awake = IOPMAssertionID(0)
     func syncAwake() {
-        let want = settings.enabled && settings.keepAwake && track.playing
+        // (Full Screen keeps the display awake while it plays, as a video player does; a test's made-up song never does)
+        let want = settings.enabled && (settings.keepAwake || fullscreen) && track.playing && !audio.simulated
         if want, awake == 0 {
             IOPMAssertionCreateWithName(kIOPMAssertionTypePreventUserIdleDisplaySleep as CFString, IOPMAssertionLevel(kIOPMAssertionLevelOn),
                                         "Afterglow: music is playing" as CFString, &awake)
@@ -279,8 +298,8 @@ final class Scene: ObservableObject {
     // MARK: time
 
     var coverWanted: Bool {
-        guard settings.showCover, hasArt, newCover != nil else { return false }
-        return track.playing || settings.keepCover || CACurrentMediaTime() - lastPlayed < holdAfterPause
+        guard settings.showCover || fullscreen, hasArt, newCover != nil else { return false }
+        return track.playing || settings.keepCover || fullscreen || CACurrentMediaTime() - lastPlayed < holdAfterPause
     }
 
     /// True when the picture is not changing at all and drawing can stop.
@@ -296,7 +315,7 @@ final class Scene: ObservableObject {
     var lightWanted: Bool { lightGoal > 0 }                    // on its way up, even before it shows
     /// Nothing will change until something says so (a song, a setting, the volume): no light can come without a song,
     /// and the cover is not on its way out after a pause.
-    var waiting: Bool { !isBusy && (settings.keepCover || !coverWanted) }
+    var waiting: Bool { !isBusy && (settings.keepCover || fullscreen || !coverWanted) }
     var isBusy: Bool { track.playing || light.value > 0 || mix < 1 || paletteMix < 1 || coverAlpha > 0 && coverAlpha < 1 }
 
     private static let testSpeaker = UserDefaults.standard.object(forKey: "testSpeaker") == nil ? nil : Float(UserDefaults.standard.double(forKey: "testSpeaker"))

@@ -47,6 +47,8 @@ struct Panel: View {
     @State private var atLogin = SMAppService.mainApp.status == .enabled
     /// The displays it can be switched off on, by key and name (the panel checks put made-up ones here).
     var screens: () -> [(key: String, name: String)] = { NSScreen.screens.map { ($0.key, $0.localizedName) } }
+    /// Full Screen on the display with the pointer, or out of it again.
+    var onFullScreen: (() -> Void)?
 
     static let width: CGFloat = 300
     static let inset: CGFloat = 6                   // containers: wells, notes, dividers, highlights
@@ -262,6 +264,8 @@ struct Panel: View {
 
     @ViewBuilder private var moreRows: some View {
         toggleRow("keepAwake", $settings.keepAwake)
+        popupRow("fullscreenLayout", FullScreenLayout.allCases.map { ($0.rawValue, $0.rawValue) },
+                 Binding(get: { settings.fullscreenLayout.rawValue }, set: { settings.fullscreenLayout = FullScreenLayout(rawValue: $0) ?? .cinematic }))
         toggleRow("autoUpdate", $settings.autoUpdate)
         Row(label: "Open at login", help: neighbour.tidewall == .absent ? "" : "Not needed with Tidewall: it opens Afterglow when it starts.") {
             Toggle("Open at login", isOn: Binding(get: { atLogin }, set: { on in
@@ -290,6 +294,11 @@ struct Panel: View {
 
     @ViewBuilder private var footer: some View {
         VStack(spacing: 0) {
+            MenuItem(title: "Full Screen", shortcut: "⌃⌘F", help: "The cover, lyrics and light on this display, with the song’s controls and nothing else. Esc leaves.") {
+                onFullScreen?()
+            }
+            .keyboardShortcut("f", modifiers: [.control, .command])
+            .disabled(!settings.enabled)
             switch updater.state {
             case .ready(let v): MenuItem(title: "Restart to Install \(v)", dot: true) { updater.install() }
             case .blocked(let v, let why): MenuItem(title: "Download Afterglow \(v)…", help: why, dot: true) { updater.install() }

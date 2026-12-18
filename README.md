@@ -53,6 +53,15 @@ the view follows it), Stars, Web, Wall, Stack, Code and Chat. Shuffle gives ever
 size (60 to 150%), their weight (Bold as designed, Regular or Light) and how much they move (Lively as designed, Calm,
 or Fade, where words simply fade in), for every style at once.
 
+**Full Screen** (in the panel, ⌃⌘F while it's open) puts the song on one display with nothing else: the cover as the
+desktop draws it, the lyrics, the light round the edge and the notch, the song's name and its controls (play or pause,
+previous and next, where the song is, which you can drag when the player lets it be moved, and the lyrics' style). It
+opens on the display with the pointer. The controls and the pointer go after 2.5 s of stillness and come back when you
+move the mouse. Space plays or pauses, ← and → skip, L turns the lyrics on or off, Esc or F leaves. Three layouts, under
+More: Cinematic (big lyrics, the song bottom left, controls floating below), Split (the cover and the song on the left,
+the lyrics on the right) and Minimal (only the lyrics; the rest comes with the pointer). While it's up the desktop under
+it rests, the display stays awake while music plays, and with nothing playing it says so, quietly.
+
 While the Mac is locked it shows the cover, the light, lyrics, a clock and a small player. Touch the Mac and
 your picture and name appear; start typing and it opens over the system's password field. It never takes
 the keyboard, and never changes your wallpaper settings.
@@ -64,7 +73,8 @@ its first add-on: installed on its own, or from Tidewall's Add-ons page. Tidewal
 its settings on Afterglow's page in Tidewall's Settings (from `Resources/TidewallAddon.json`); a change on either
 side shows on both, and Afterglow stays the only one that writes its settings. Tidewall's menu can carry Afterglow's
 controls instead of a second icon ("Tidewall only", the default; "Both icons" keeps Afterglow's own). Afterglow's icon
-comes back the moment Tidewall quits. The messages are distributed notifications, described in `Sources/Addon.swift`
+comes back the moment Tidewall quits. Tidewall can also open Full Screen (the action `fullscreen`, which the manifest's
+`actions` lists for its menu). The messages are distributed notifications, described in `Sources/Addon.swift`
 and Tidewall's `docs/ADDONS.md`; they carry only settings, never what's playing.
 
 Afterglow draws just above Tidewall's wall and below
@@ -126,6 +136,7 @@ show isn't drawn again (a Still picture while lyrics are sung over it).
 | `Resources/TidewallAddon.json` | what Tidewall's Add-ons page shows: every setting, its words and ranges |
 | `Sources/Panel.swift`, `Dropdown.swift` | settings panel and the window it opens in |
 | `Sources/LockScreen.swift` | lock screen cover, clock and player (private window-server calls) |
+| `Sources/FullScreen.swift` | Full Screen: its window, keys, controls and three layouts |
 | `Sources/Check.swift` | `Afterglow --check ...` for testing |
 
 `Experiments/` is not part of the app: `Voice.swift` follows the singer by isolating the voice, and needs tuning on
