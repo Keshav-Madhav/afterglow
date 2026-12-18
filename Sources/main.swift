@@ -14,6 +14,8 @@ final class App: NSObject, NSApplicationDelegate {
     private var dropdown: Dropdown!
     private let addon = Addon()
     private let updater = Updater()
+    private var askedTidewall = false                   // opened again while governed: Tidewall was asked for its anchor
+    private var poke: DispatchSourceSignal?
     private var bag = Set<AnyCancellable>()
 
     func applicationDidFinishLaunching(_ n: Notification) {
@@ -60,9 +62,19 @@ final class App: NSObject, NSApplicationDelegate {
         }
 
         addon.onGoverned = { [weak self] hidden in self?.item.isVisible = !hidden }
-        addon.onOpen = { [weak self] anchor in self?.openPanel(from: anchor) }
+        addon.onOpen = { [weak self] anchor in
+            self?.askedTidewall = false
+            self?.openPanel(from: anchor)
+        }
         addon.onCheckUpdate = { [weak self] in self?.updater.check(manual: true) }
         addon.start()
+        if Addon.isTestCopy {                           // (--check addon: SIGUSR1 stands in for opening it again)
+            signal(SIGUSR1, SIG_IGN)
+            let p = DispatchSource.makeSignalSource(signal: SIGUSR1, queue: .main)
+            p.setEventHandler { [weak self] in self?.reopen() }
+            p.resume()
+            poke = p
+        }
 
         // updates install while you're away: the screen locked or asleep, and nothing playing
         updater.isAway = { [weak self] in (LockScreen.systemSaysLocked || LockScreen.screensAsleep) && !(self?.scene.track.playing ?? true) }
@@ -89,7 +101,9 @@ final class App: NSObject, NSApplicationDelegate {
         let s = Settings.shared
         displays.forEach { $0.close() }
         displays = []
-        if s.enabled { nowPlaying.start() } else { nowPlaying.stop() }
+        // switched off it still follows what's playing, so its panel can pause it (the scene looks nothing up then)
+        nowPlaying.start()
+        if s.enabled { scene.resume() }
         item.button?.appearsDisabled = !s.enabled
         scene.syncAudio()
         scene.syncAwake()
@@ -102,6 +116,35 @@ final class App: NSObject, NSApplicationDelegate {
 
     @objc private func togglePanel() {
         if let b = item.button { dropdown.toggle(from: b) }
+    }
+
+    /// Opened again (from Finder or Spotlight) while it runs: the panel, from the icon; while Tidewall's menu carries it,
+    /// from Tidewall's button (asked for with a request, answered with `open`), or after 1 s without an answer, at the top
+    /// right of the main screen.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        reopen()
+        return false
+    }
+
+    private func reopen() {
+        if item.isVisible, let b = item.button {
+            if !dropdown.isOpen { dropdown.toggle(from: b) }
+            return
+        }
+        guard addon.governed else { return openPanel(from: Self.topRight) }
+        askedTidewall = true
+        addon.request("openPanel")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+            guard let self, self.askedTidewall else { return }
+            self.askedTidewall = false
+            self.dropdown.open(from: Self.topRight)
+        }
+    }
+
+    /// The top right of the main screen, under the menu bar.
+    private static var topRight: NSRect {
+        let f = (NSScreen.screens.first ?? NSScreen.main)?.frame ?? .zero
+        return NSRect(x: f.maxX - 2, y: f.maxY - 2, width: 1, height: 1)
     }
 
     /// Tidewall's "open": from its menu-bar button; without one, from the icon, or else under the pointer's screen top.

@@ -7,12 +7,22 @@ enum Motion: String, CaseIterable, Identifiable {
     case off = "Off", still = "Still", flow = "Flow", music = "Music"
     var id: String { rawValue }
     var label: String { self == .music ? "Beat" : rawValue }
+    /// One short line, for the top of the panel's Light fold.
     var about: String {
         switch self {
-        case .off: return "No light: only the cover and the lyrics."
+        case .off: return "No light: only the cover and lyrics."
         case .still: return "A steady glow in the cover’s colours."
-        case .flow: return "Moves at its own pace, without listening, so it needs no sound permission."
-        case .music: return "Follows the music and swells on the beat. It listens to the sound your Mac plays."
+        case .flow: return "Moves at its own pace, without listening."
+        case .music: return "Follows the music, swelling on the beat."
+        }
+    }
+    /// The rest, for its tooltip.
+    var more: String {
+        switch self {
+        case .off: return about
+        case .still: return about + " It never moves, so it costs nothing while it shows."
+        case .flow: return about + " It needs no sound permission."
+        case .music: return about + " It listens to the sound your Mac plays (System Audio Recording Only)."
         }
     }
 }
@@ -23,16 +33,16 @@ enum LyricsStyle: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var about: String {
         switch self {
-        case .words: return "Big words land one at a time; the one being sung takes the cover’s colour."
-        case .lines: return "The line being sung lights up word by word, with the next one waiting below."
-        case .path: return "A line runs from word to word, and the view follows it."
-        case .stars: return "Every line is a constellation, traced star by star."
-        case .web: return "A strand for every word, out from the middle."
-        case .wall: return "Words slam onto a wall that slowly turns."
-        case .stack: return "Three words, the one being sung as large as it fits."
+        case .words: return "Big words land one at a time."
+        case .lines: return "The line lights up word by word."
+        case .path: return "A line runs from word to word."
+        case .stars: return "Each line is a constellation, star by star."
+        case .web: return "A strand for every word, from the middle."
+        case .wall: return "Words slam onto a slowly turning wall."
+        case .stack: return "Three words, the sung one largest."
         case .code: return "The song typed out as a program."
         case .chat: return "Every line is a message."
-        case .shuffle: return "Each song gets a style of its own, the same every time."
+        case .shuffle: return "Each song keeps a style of its own."
         }
     }
 
@@ -183,8 +193,8 @@ extension Settings {
         Field(key: "lyricsStyle", label: "Style", kind: .choice(LyricsStyle.allCases.map(\.rawValue)), help: "Shuffle gives each song a style of its own, the same every time."),
         Field(key: "lyricsSize", label: "Text size", kind: .slider(0.6...1.5), help: "Makes the lyrics larger or smaller in every style."),
         Field(key: "lyricsWeight", label: "Weight", kind: .choice(LyricsWeight.allCases.map(\.rawValue)), help: "How heavy the letters are. Bold is each style as designed."),
-        Field(key: "lyricsMotion", label: "Word motion", kind: .choice(LyricsMotion.allCases.map(\.rawValue)), help: "How much each word moves as it lands: Lively as each style is designed, Calm softer, Still only fades in."),
-        Field(key: "lyricsSpeed", label: "Word speed", kind: .slider(-1...1), help: "How quickly the words of a line appear one after another. Each line still starts on time."),
+        Field(key: "lyricsMotion", label: "Animation", kind: .choice(LyricsMotion.allCases.map(\.rawValue)), help: "How much each word moves as it lands: Lively as each style is designed, Calm softer, Still only fades in."),
+        Field(key: "lyricsSpeed", label: "Pace", kind: .slider(-1...1), help: "How quickly the words of a line follow each other. Each line still starts on time."),
         Field(key: "lyricsLead", label: "Sync", kind: .slider(-1...1), help: "Moves all lyrics earlier or later, for when they run ahead of the singing or behind it."),
         Field(key: "motion", label: "Light", kind: .choice(Motion.allCases.map(\.rawValue)), help: "Off: no light. Still: a steady glow. Flow: moves at its own pace, without listening. Beat: follows the music and swells on the beat.",
               words: Motion.allCases.map(\.label)),

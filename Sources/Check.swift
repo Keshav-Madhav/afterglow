@@ -33,6 +33,8 @@ import SwiftUI
 /// `Afterglow --check update [folder]` checks update signatures; with AFTERGLOW_UPDATE_FEED and _TESTKEY (tools/update-test.sh,
 /// a development build) it also fetches, checks and stages a test release, rejects tampered ones, and runs the install
 /// helper's swap and roll-back on copies in `folder`. It never installs or opens anything.
+/// `Afterglow --check preview <out.jpg> [album]` draws the picture Tidewall's catalogue shows (Resources/Preview.jpg): a made
+/// cover (no real artwork), an invented lyric line and the light, on a desktop.
 /// `Afterglow --check move` moves made-up settings between two scratch domains as 1.1 moves them from local.afterglow.
 /// The offline checks keep their settings in a scratch domain (`app.afterglow.check`), never in yours.
 enum Check {
@@ -60,9 +62,10 @@ enum Check {
             case "move": return move()
             case "addon": return try addon()
             case "manifest": return try manifest()
+            case "preview": try preview(Array(args.dropFirst(2)))
             case "shots": try shots(args.count > 2 ? args[2] : "shots")
             case "update": return try update(args.count > 2 ? args[2] : nil)
-            default: print("render | film | panel | buttons | settings | beats | song | notch | align | clicks | words | position | songs | lock | cover | sound | lettering | move | addon | shots | update | manifest"); return 2
+            default: print("render | film | panel | buttons | settings | beats | song | notch | align | clicks | words | position | songs | lock | cover | sound | lettering | move | addon | shots | update | manifest | preview"); return 2
             }
             return 0
         } catch { print("failed: \(error)"); return 1 }
@@ -549,10 +552,10 @@ enum Check {
     private final class Ear: NSObject {
         let id: String
         private(set) var states: [[String: Any]] = []
-        init(_ id: String) {
+        init(_ id: String, _ name: Notification.Name = Addon.Name.state) {
             self.id = id
             super.init()
-            DistributedNotificationCenter.default().addObserver(self, selector: #selector(heard(_:)), name: Addon.Name.state, object: nil,
+            DistributedNotificationCenter.default().addObserver(self, selector: #selector(heard(_:)), name: name, object: nil,
                                                                 suspensionBehavior: .deliverImmediately)
         }
         @objc private func heard(_ n: Notification) {
@@ -581,8 +584,19 @@ enum Check {
             center.postNotificationName(name, object: nil, userInfo: info, deliverImmediately: true)
         }
         func set(_ key: String, _ value: Any, to: String = id) { send(Addon.Name.set, ["id": to, "key": key, "value": value]) }
-        let ear = Ear(id)
+        let ear = Ear(id), asks = Ear(id, Addon.Name.request)
         var said = ""
+        /// The panel a test copy would have shown (it only says where), from its `n`th such line on.
+        func drops(after n: Int, within seconds: Double) -> [String] {
+            let end = Date().addingTimeInterval(seconds)
+            while Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+            return Array(said.components(separatedBy: "\n").filter { $0.hasPrefix("[panel] opens") }.dropFirst(n))
+        }
+        func dropped() -> Int { said.components(separatedBy: "\n").filter { $0.hasPrefix("[panel] opens") }.count }
+        func number(_ line: String?, _ word: String) -> Int? {
+            guard let parts = line?.components(separatedBy: " "), let i = parts.firstIndex(of: word), i + 1 < parts.count else { return nil }
+            return Int(parts[i + 1])
+        }
         func launch() throws -> Process {
             let p = Process(), out = Pipe()
             p.executableURL = Bundle.main.executableURL
@@ -661,11 +675,35 @@ enum Check {
         set("glow", 0.9, to: "otherglow")
         say(ear.state(since: n, within: 1) == nil && values(ear.states.last)["glow"] as? Double == 0.25, "a set for another add-on: not taken")
 
+        // opened again from Finder or Spotlight (SIGUSR1 stands in): it asks Tidewall for its anchor, and drops from it
+        let main = NSScreen.screens[0], anchor = NSRect(x: main.frame.midX - 15, y: main.frame.maxY - 24, width: 30, height: 24)
+        var k = asks.states.count, d = dropped()
+        kill(app.processIdentifier, SIGUSR1)
+        let asked = asks.state(since: k, within: 1)
+        say(asked?["request"] as? String == "openPanel" && Set(asked?.keys.map { $0 } ?? []) == ["id", "request"], "opened again while governed: it asks Tidewall for its anchor")
+        send(Addon.Name.action, ["id": id, "action": "open", "anchor": [anchor.minX, anchor.minY, anchor.width, anchor.height]])
+        let answered = drops(after: d, within: 1.6)
+        say(answered.count == 1 && number(answered.first, "mid") == Int(anchor.midX.rounded()) && number(answered.first, "top") == Int(main.visibleFrame.maxY) - 6,
+            "Tidewall answers with open and its anchor: the panel drops centred under it, and nothing else follows (\(answered.first ?? "nothing"))")
+        k = asks.states.count
+        d = dropped()
+        kill(app.processIdentifier, SIGUSR1)
+        let alone = drops(after: d, within: 1.8)
+        say(asks.state(since: k, within: 0.1) != nil && alone.count == 1 && number(alone.first, "right") == Int(main.visibleFrame.maxX) - 6,
+            "no answer within a second: it drops at the top right of the main screen (\(alone.first ?? "nothing"))")
+
+        n = ear.states.count                            // (the steps above outlast the 4 s silence: Tidewall says hello again)
+        hello(tidewall.processIdentifier, "tidewall")
+        _ = ear.state(since: n, within: 3) { $0["menuHidden"] as? Bool == true }
         n = ear.states.count
         let t0 = Date()
         tidewall.terminate()
         let back = ear.state(since: n, within: 3) { $0["menuHidden"] as? Bool == false }
         say(back != nil, String(format: "Tidewall quits: the icon is back in %.2f s", Date().timeIntervalSince(t0)))
+        let d2 = dropped()
+        kill(app.processIdentifier, SIGUSR1)
+        let own = drops(after: d2, within: 0.8)
+        say(own.count == 1 && own[0].contains("from its icon"), "opened again with its own icon: the panel drops from the icon")
 
         tidewall = try pretendTidewall()
         n = ear.states.count
@@ -728,6 +766,14 @@ enum Check {
         override var isKeyWindow: Bool { true }
         override var isMainWindow: Bool { true }
     }
+    /// The panel's material, as macOS draws it with Reduce Transparency: its window background, solid. (A visual
+    /// effect view drawn off screen comes out a flat mid grey, darker than any real one.)
+    private final class Backing: NSView {
+        override func draw(_ r: NSRect) {
+            NSColor.windowBackgroundColor.setFill()
+            NSBezierPath(roundedRect: bounds, xRadius: 14, yRadius: 14).fill()
+        }
+    }
     /// ...and as if Afterglow were the app in front (it's the panel's look while you use it), still without being it.
     private final class ShotApp: NSApplication {
         override var isActive: Bool { true }
@@ -762,15 +808,16 @@ enum Check {
             Shot(name: "more", note: "More unfolded, two displays", playing: false, tidewall: .running, fold: .more),
             Shot(name: "silent", note: "Playing without the sound permission", playing: true, tidewall: .absent, fold: nil, silent: true),
             Shot(name: "update", note: "An update downloaded and waiting (it installs itself while you’re away)", playing: true, tidewall: .running, fold: nil, update: true),
-            Shot(name: "off", note: "Switched off: Cover, Lyrics and Light grey out; More stays usable", playing: false, tidewall: .absent, fold: .more, off: true),
+            Shot(name: "off", note: "Switched off while a song plays: it can still be paused; Cover, Lyrics and Light grey out, More stays usable", playing: true, tidewall: .absent, fold: .more, off: true),
         ]
         var html = "<!doctype html><meta charset=utf-8><title>Afterglow panel</title><style>body{font:13px -apple-system;margin:24px;background:#d9d6d2}"
             + "h1{font-size:18px}section{display:inline-block;vertical-align:top;margin:0 18px 26px 0}p{max-width:300px;margin:4px 0 8px;color:#333}"
             + ".pair{display:flex;gap:14px}.light{background:linear-gradient(135deg,#9fb6d6,#e7c9b3);padding:14px;border-radius:10px}"
             + ".dark{background:linear-gradient(135deg,#1d2433,#3c2a3a);padding:14px;border-radius:10px}img{width:300px;display:block}</style>"
             + "<h1>Afterglow’s panel, drawn off screen</h1><p style='max-width:760px'>Drawn by <code>Afterglow --check shots</code> in a window outside every display. "
-            + "Off screen AppKit draws its controls in their inactive look: switches, sliders and the segmented control are grey here where the open panel "
-            + "shows them in the accent colour. A switch is on when its knob is on the right. The backdrops stand in for a desktop.</p>"
+            + "Off screen AppKit draws its controls in their inactive look: switches and sliders are grey here where the open panel shows them in "
+            + "the accent colour (a switch is on when its knob is on the right). The panel's material is drawn as macOS draws it with Reduce "
+            + "Transparency (its window background), so text colours read as they will. The backdrops stand in for a desktop.</p>"
         for shot in shots {
             s.enabled = !shot.off
             s.ownColors = shot.fold == .light
@@ -793,13 +840,7 @@ enum Check {
                                   unfolded: shot.fold, screens: screens)
                 let host = NSHostingView(rootView: panel.fixedSize())
                 let size = host.fittingSize
-                let back = NSVisualEffectView(frame: NSRect(origin: .zero, size: size))
-                back.material = .popover
-                back.state = .active
-                back.wantsLayer = true
-                back.layer?.cornerRadius = 14
-                back.layer?.cornerCurve = .continuous
-                back.layer?.masksToBounds = true
+                let back = Backing(frame: NSRect(origin: .zero, size: size))
                 host.frame = back.bounds
                 back.addSubview(host)
                 let w = ShotWindow(contentRect: NSRect(x: -20000, y: -20000, width: size.width, height: size.height), styleMask: .borderless, backing: .buffered, defer: false)
@@ -931,6 +972,12 @@ enum Check {
         say([m["tagline"], m["homepage"], m["license"]].allSatisfy { !(($0 as? String) ?? "").isEmpty } && (m["size"] as? Int ?? 0) > 0
             && ((m["features"] as? [[String: String]]) ?? []).count == 3 && ((m["tint"] as? [String]) ?? []).count == 2, "tagline, homepage, licence, size, three features, tint")
 
+        if let name = m["preview"] as? String, let pic = Bundle.main.url(forResource: (name as NSString).deletingPathExtension, withExtension: (name as NSString).pathExtension),
+           let src = CGImageSourceCreateWithURL(pic as CFURL, nil), let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any] {
+            let w = props[kCGImagePropertyPixelWidth] as? Int ?? 0, h = props[kCGImagePropertyPixelHeight] as? Int ?? 0
+            let bytes = (try? FileManager.default.attributesOfItem(atPath: pic.path)[.size] as? Int) ?? 0
+            say(w >= 1100 && w <= 1300 && h >= 680 && h <= 820 && bytes < 300_000, "preview \(name): \(w)×\(h), \(bytes / 1000) KB")
+        } else { say(false, "the manifest's preview is in the bundle") }
         let power = m["power"] as? [String: Any] ?? [:]
         let sections = m["sections"] as? [[String: Any]] ?? []
         var items: [[String: Any]] = [power.merging(["type": "toggle", "label": m["name"] ?? ""]) { a, _ in a }]
@@ -1002,5 +1049,83 @@ enum Check {
         }
         print(fails == 0 ? "PASS  the manifest matches Settings: \(keys.count) settings, every key, kind, range, default and word" : "\(fails) problem(s)")
         return fails == 0 ? 0 : 1
+    }
+
+    private static func preview(_ a: [String]) throws {
+        guard let out = a.first else { throw Failure("preview <out.jpg> [album]") }
+        _ = NSApplication.shared
+        let r = try Renderer(shaderSource: App.shaderSource()), size = CGSize(width: 1200, height: 750), scale = 2
+        // nothing real: a cover made on this Mac for an invented song, and invented lines
+        let song = Track(title: "Low Sun", artist: "Harbour Lights", album: a.count > 1 ? a[1] : "Westward")
+        guard let data = MadeCover.make(for: song, side: 1400), let made = ArtworkLoader(renderer: r).load(data) else { throw Failure("no cover") }
+        if let keep = UserDefaults.standard.string(forKey: "keepCover") { try data.write(to: URL(fileURLWithPath: keep)) }   // (-keepCover <png>)
+        var u = Uniforms()
+        (u.colorA, u.colorB) = (SIMD4(made.palette.a, 1), SIMD4(made.palette.b, 1))
+        u.size = SIMD2(Float(size.width), Float(size.height))
+        u.scale = Float(scale)
+        (u.time, u.head, u.arc, u.travel, u.volume, u.band, u.bass, u.swell) = (40, 0.86, 0.7, 0.85, 1, 1, 0.5, 0.35)
+        (u.coverAlpha, u.coverMix, u.coverBrightness, u.thickness, u.glow, u.lyricShade) = (1, 1, 1, 30, 0.8, 0.5)
+        let w = Int(size.width) * scale, h = Int(size.height) * scale
+        let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: Renderer.format, width: w, height: h, mipmapped: false)
+        d.usage = [.renderTarget, .shaderRead]
+        d.storageMode = .shared
+        let t = r.device.makeTexture(descriptor: d)!
+        for _ in 0..<3 {
+            let b = r.queue.makeCommandBuffer()!
+            r.encode(u, old: nil, new: made.cover, into: t, buffer: b)
+            b.commit(); b.waitUntilCompleted()
+        }
+        var px = [UInt8](repeating: 0, count: w * h * 4)
+        t.getBytes(&px, bytesPerRow: w * 4, from: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0)
+        let info = CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue
+        let frame = CGContext(data: &px, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                              space: CGColorSpace(name: CGColorSpace.displayP3)!, bitmapInfo: info)!.makeImage()!
+        let style = LyricsStyle(rawValue: UserDefaults.standard.string(forKey: "previewStyle") ?? "") ?? .lines
+        // the lyrics, a moment into the second line
+        let lyrics: CGImage? = MainActor.assumeIsolated {
+            let s = Settings.shared
+            (s.lyricsStyle, s.lyricsSize, s.lyricsWeight, s.lyricsMotion) = (style, 1, .bold, .lively)
+            let lrc = "[00:00.00] every colour waits its turn\n[00:04.00] the light runs round the edge\n[00:09.00] and the cover drifts behind"
+            let state = LyricsState()
+            state.show(Lyrics(lrc: lrc, length: 14))
+            state.song = song.name
+            (state.accent, state.second) = LyricsColor.pick(made.palette)
+            state.clock = { 6.2 }
+            state.update(at: 6.2, active: true)
+            let ir = ImageRenderer(content: LyricsView(state: state, size: size).frame(width: size.width, height: size.height))
+            ir.scale = CGFloat(scale)
+            ir.isOpaque = false
+            return ir.cgImage
+        }
+        // together, under a menu bar, at the catalogue's size
+        let all = CGRect(origin: .zero, size: size)
+        let c = CGContext(data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8, bytesPerRow: 0,
+                          space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        c.interpolationQuality = .high
+        c.draw(frame, in: all)
+        if let lyrics { c.draw(lyrics, in: all) }
+        let bar = CGRect(x: 0, y: size.height - 24, width: size.width, height: 24)
+        c.setFillColor(CGColor(gray: 0, alpha: 0.22))
+        c.fill(bar)
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: c, flipped: false)
+        let clock = NSAttributedString(string: "Fri 9:41", attributes: [.font: NSFont.systemFont(ofSize: 13, weight: .medium), .foregroundColor: NSColor.white])
+        clock.draw(at: NSPoint(x: size.width - 16 - clock.size().width, y: bar.minY + (24 - clock.size().height) / 2))
+        if let icon = NSImage(systemSymbolName: "inset.filled.rectangle", accessibilityDescription: nil)?
+            .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 14, weight: .regular).applying(NSImage.SymbolConfiguration(paletteColors: [.white]))) {
+            icon.draw(in: NSRect(x: size.width - 16 - clock.size().width - 14 - icon.size.width, y: bar.minY + (24 - icon.size.height) / 2,
+                                 width: icon.size.width, height: icon.size.height))
+        }
+        NSGraphicsContext.restoreGraphicsState()
+        guard let image = c.makeImage() else { throw Failure("nothing drawn") }
+        var quality = 0.86, bytes = 0
+        repeat {
+            guard let dest = CGImageDestinationCreateWithURL(URL(fileURLWithPath: out) as CFURL, "public.jpeg" as CFString, 1, nil) else { throw Failure("can't write \(out)") }
+            CGImageDestinationAddImage(dest, image, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
+            guard CGImageDestinationFinalize(dest) else { throw Failure("can't write \(out)") }
+            bytes = (try? FileManager.default.attributesOfItem(atPath: out)[.size] as? Int) ?? 0
+            quality -= 0.06
+        } while bytes >= 290_000 && quality > 0.4
+        print("drew \(out): \(Int(size.width))×\(Int(size.height)), \(bytes / 1000) KB, \(style.rawValue), album \(song.album)")
     }
 }

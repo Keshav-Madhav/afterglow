@@ -31,6 +31,7 @@ draw off screen or just compute, so they never disturb what you're doing:
 | `addon` | a pretend Tidewall drives a test copy (`-addonID testglow`, switched off, settings of its own) through hello, set and action, and reads its state back; its icon shows for moments |
 | `shots <folder>` | draws the panel off screen in each state, light and dark, with an `index.html` |
 | `move` | the 1.1 move of settings from `local.afterglow`, on scratch domains |
+| `preview <out.jpg> [album]` | draws `Resources/Preview.jpg`, the picture Tidewall's catalogue shows: a made cover, invented lines, the light (nothing real) |
 | `update` | update signatures; `tools/update-test.sh` adds a signed test release fetched, checked and staged, tampered ones refused, and the install helper's swap and roll-back on copies |
 
 The offline checks keep their settings in a scratch domain (`app.afterglow.check`), never in yours. Testing the Tidewall

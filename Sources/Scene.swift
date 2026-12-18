@@ -141,8 +141,16 @@ final class Scene: ObservableObject {
         }
     }
 
+    /// Switched on again: what was put off while it was off (the song may have changed meanwhile).
+    func resume() {
+        lookUp()
+        choose()
+        if !searching { makeCover() }
+    }
+
     /// Asks Apple for the original cover of the current song, when that is allowed.
     func lookUp() {
+        guard settings.enabled else { return }          // (switched off: nothing leaves the Mac)
         lookUpLyrics()
         guard settings.onlineCovers, track.playing, !audio.simulated, !searched, CoverFinder.isSong(track, cover: fromPlayer?.data) else { return }
         let name = track.name
@@ -159,7 +167,7 @@ final class Scene: ObservableObject {
     /// A song with no picture from its player and none from Apple gets one made on this Mac (MadeCover), so it still
     /// shows a cover, its title and its lyrics.
     private func makeCover() {
-        guard made == nil, fromPlayer == nil, fromApple == nil, settings.showCover, track.playing, !audio.simulated,
+        guard settings.enabled, made == nil, fromPlayer == nil, fromApple == nil, settings.showCover, track.playing, !audio.simulated,
               CoverFinder.isSong(track, cover: nil) else { return }
         let t = track
         work.async { [self] in
@@ -175,6 +183,7 @@ final class Scene: ObservableObject {
     /// The player's own cover decides which picture it is; Apple's is used when it is the same one but
     /// sharper, when the player sent nothing, or when what it sent is too small to judge by.
     private func choose() {
+        guard settings.enabled else { return }          // (switched off: no artwork is loaded)
         var pick = fromPlayer
         if let a = fromApple {
             if let p = fromPlayer {

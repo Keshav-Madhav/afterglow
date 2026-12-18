@@ -84,7 +84,8 @@ show isn't drawn again (a Still picture while lyrics are sung over it).
 
 - **The sound your Mac plays** (System Audio Recording Only), to find the beat. Never the microphone.
   Nothing is stored. Without it everything works except beat sync.
-- **What's playing** (title, artist, cover). Since macOS 15.4 only Apple-signed programs may ask for
+- **What's playing** (title, artist, cover), also while Afterglow is switched off, so its panel can still pause it
+  (nothing is looked up or drawn then). Since macOS 15.4 only Apple-signed programs may ask for
   this, so the app starts `/usr/bin/perl` with the small library in `Helper/nowplaying.m`. This uses a
   private macOS framework, so a future macOS update could break it. The playback buttons go the same way.
 - **When the Mac was last touched** (only how long ago), to open the lock screen cover.

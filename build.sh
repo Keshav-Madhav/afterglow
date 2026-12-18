@@ -21,7 +21,7 @@ cp Resources/Info.plist "$APP/Contents/Info.plist"
 cp Resources/Shaders.metal "$APP/Contents/Resources/"
 # Tidewall reads this to show Afterglow on its Add-ons page (its keys must match Settings.swift: --check manifest)
 plutil -convert json -o /dev/null Resources/TidewallAddon.json
-cp Resources/TidewallAddon.json "$APP/Contents/Resources/"
+cp Resources/TidewallAddon.json Resources/Preview.jpg "$APP/Contents/Resources/"   # (Preview.jpg: --check preview draws it)
 # (releases: SIGN_ID is the certificate's SHA-1, SIGN_KEYCHAIN the workflow's throwaway keychain that holds it)
 KC=(); [ -n "${SIGN_KEYCHAIN:-}" ] && KC=(--keychain "$SIGN_KEYCHAIN")
 codesign --force --timestamp=none ${KC[@]+"${KC[@]}"} --sign "${SIGN_ID:--}" "$APP/Contents/Frameworks/libnowplaying.dylib"

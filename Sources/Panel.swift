@@ -53,11 +53,8 @@ struct Panel: View {
     static let margin: CGFloat = 14                 // text
     static let chevron: CGFloat = 24                // the chevron column, kept empty in wells so controls line up
     static let popup: CGFloat = 104                 // every pop-up menu
-    /// Secondary text that still reads at 4.5:1 or better on the panel and its wells, light or dark (the system's
-    /// secondary doesn't; measured on --check shots).
-    static let quiet = Color(nsColor: NSColor(name: nil) { a in
-        a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(white: 1, alpha: 0.84) : NSColor(white: 0, alpha: 0.7)
-    })
+    /// A name that can't be changed now: still legible (about 3:1), only quieter.
+    static let dimmed = Color.primary.opacity(0.55)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -74,11 +71,11 @@ struct Panel: View {
                             PopUp(label: Settings.label("lyrics"), items: [("Off", "Off", "No lyrics."), ("-", "", nil)]
                                   + LyricsStyle.allCases.map { ($0.rawValue, $0.rawValue, $0.about) }, selection: lyricsChoice)
                         } else {
-                            Text("Needs \(Settings.label("showCover"))").font(.system(size: 11.5)).foregroundStyle(Panel.quiet).lineLimit(1).fixedSize()
+                            Text("Needs \(Settings.label("showCover"))").font(.system(size: 11.5)).foregroundStyle(.secondary).lineLimit(1).fixedSize()
                         }
                     } content: { lyricsRows }
                     FoldRow(title: Settings.label("motion"), help: Settings.help("motion"), open: unfolded == .light, flip: { flip(.light) }) {
-                        PopUp(label: Settings.label("motion"), items: Motion.allCases.map { ($0.label, $0.rawValue, $0.about) },
+                        PopUp(label: Settings.label("motion"), items: Motion.allCases.map { ($0.label, $0.rawValue, $0.more) },
                               selection: Binding(get: { settings.motion.rawValue }, set: { settings.motion = Motion(rawValue: $0) ?? settings.motion }))
                     } content: { lightRows }
                 }
@@ -130,19 +127,20 @@ struct Panel: View {
                     if !off, let t = scene.thumbnail { Image(nsImage: t).resizable().scaledToFill() }
                     else {
                         Image(systemName: off ? "inset.filled.rectangle" : "music.note").font(.system(size: 15, weight: .medium))
-                            .foregroundStyle(Panel.quiet).frame(maxWidth: .infinity, maxHeight: .infinity).background(.quaternary)
+                            .foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity).background(.quaternary)
                     }
                 }
                 .frame(width: 40, height: 40).clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
                 .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(off ? "Afterglow is off" : idle ? "Nothing playing" : scene.track.title).font(.system(size: 13, weight: .medium))
-                    Text(off ? "Nothing is drawn." : idle ? "Play music in any app." : scene.track.artist).font(.system(size: 11.5)).foregroundStyle(Panel.quiet)
+                    Text(off ? "Nothing is drawn." : idle ? "Play music in any app." : scene.track.artist).font(.system(size: 11.5)).foregroundStyle(.secondary)
                 }
                 .lineLimit(1)
                 .accessibilityElement(children: .combine)
                 Spacer(minLength: 4)
-                if !off, !idle { PlayerButtons(scene: scene).padding(.trailing, -7) }   // (the glyph, not its hit area, lines up)
+                // (switched off for a meeting, you can still pause; the glyph, not its hit area, lines up)
+                if !idle { PlayerButtons(scene: scene).padding(.trailing, -7) }
             }
         }
         .padding(.leading, Panel.margin)
@@ -165,22 +163,28 @@ struct Panel: View {
         if silent != nil || moved {
             VStack(spacing: 8) {
                 if let silent {
-                    Note(icon: "speaker.slash.fill", tint: .orange) {
+                    Note(icon: "speaker.slash.fill", tint: .orange, fill: Color.orange.opacity(0.1)) {
                         Text("The light can’t hear your music").font(.system(size: 12, weight: .semibold))
-                        Text(silent).font(.system(size: 11.5)).foregroundStyle(Panel.quiet).fixedSize(horizontal: false, vertical: true)
+                        Text("Allow it in System Audio Recording Only.").font(.system(size: 11.5)).foregroundStyle(.secondary).lineLimit(1)
+                            .help(silent)
+                    } buttons: {
                         Button("Open Privacy Settings") {
                             NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!)
                         }
-                        .buttonStyle(.bordered).padding(.top, 2)
-                        Button("Or choose Flow, which needs no sound.") { settings.motion = .flow }
-                            .buttonStyle(.link).font(.system(size: 11.5))
+                        .help(silent)
+                        Button("Use Flow Instead") { settings.motion = .flow }.help(Motion.flow.more)
                     }
                 }
                 if moved {
-                    Note(icon: "menubar.rectangle", tint: .accentColor, close: { settings.governedNoteSeen = true }) {
-                        Text("Afterglow’s icon is now in Tidewall’s menu.").font(.system(size: 12, weight: .semibold))
-                        Text("To keep both icons, choose Both icons on Afterglow’s page in Tidewall’s Settings.")
-                            .font(.system(size: 11.5)).foregroundStyle(Panel.quiet).fixedSize(horizontal: false, vertical: true)
+                    Note(icon: "menubar.rectangle", tint: .accentColor, fill: Color.accentColor.opacity(0.08), close: { settings.governedNoteSeen = true }) {
+                        Text("Now in Tidewall’s menu").font(.system(size: 12, weight: .semibold))
+                        Text("Its icon hides while Tidewall runs.").font(.system(size: 11.5)).foregroundStyle(.secondary).lineLimit(1)
+                    } buttons: {
+                        Button("Keep Both Icons…") {
+                            settings.governedNoteSeen = true
+                            neighbour.openTidewall()
+                        }
+                        .help("Opens Afterglow’s page in Tidewall’s Settings, where Menu bar can be set to Both icons.")
                     }
                 }
             }
@@ -194,7 +198,7 @@ struct Panel: View {
     @ViewBuilder private var coverRows: some View {
         Group {
             toggleRow("onlineCovers", $settings.onlineCovers)
-            Caption("Sends each song’s title and artist to Apple. Off: nothing leaves this Mac.").padding(.top, -4)
+            Caption("Sends each song’s title and artist to Apple.").padding(.top, -6).help(Settings.help("onlineCovers"))
             sliderRow("brightness", $settings.brightness)
             toggleRow("showTitle", $settings.showTitle)
             toggleRow("keepCover", $settings.keepCover)
@@ -204,8 +208,7 @@ struct Panel: View {
     }
 
     @ViewBuilder private var lyricsRows: some View {
-        Caption(!settings.showCover ? "Lyrics are drawn on the cover: switch on \(Settings.label("showCover")) first."
-                : settings.lyrics ? settings.lyricsStyle.about : "Lyrics are off. Choose a style to see them.")
+        Caption(settings.lyrics ? settings.lyricsStyle.about : "Lyrics are off.").help(Settings.help("lyrics"))
         Group {
             sliderRow("lyricsSize", $settings.lyricsSize)
             popupRow("lyricsWeight", LyricsWeight.allCases.map(\.rawValue),
@@ -216,12 +219,11 @@ struct Panel: View {
             sliderRow("lyricsLead", $settings.lyricsLead)
         }
         .disabled(!settings.showCover || !settings.lyrics)
-        Caption("Lyrics come from lrclib.net, looked up by each song’s title, artist, album and length.")
     }
 
     @ViewBuilder private var lightRows: some View {
         let off = settings.motion == .off
-        Caption(settings.motion.about)
+        Caption(settings.motion.about).help(settings.motion.more)
         sliderRow("travel", $settings.travel, ends: ("Even glow", "One patch")).disabled(off || settings.motion == .still)
         Group {
             sliderRow("thickness", $settings.thickness)
@@ -232,8 +234,11 @@ struct Panel: View {
         Group {
             Row(label: Settings.label("ownColors"), help: Settings.help("ownColors")) {
                 if settings.ownColors {
-                    ColorPicker(Settings.label("colorA"), selection: $settings.colorA, supportsOpacity: false).labelsHidden().frame(width: 32)
-                    ColorPicker(Settings.label("colorB"), selection: $settings.colorB, supportsOpacity: false).labelsHidden().frame(width: 32)
+                    HStack(spacing: 4) {                    // (24 pt targets: the 20 pt swatches stand 8 pt apart)
+                        Swatch(label: Settings.label("colorA"), color: $settings.colorA)
+                        Swatch(label: Settings.label("colorB"), color: $settings.colorB)
+                    }
+                    .padding(.trailing, 4)
                 }
                 PopUp(label: Settings.label("ownColors"), items: [("From cover", "cover", nil), ("My own", "own", nil)],
                       selection: Binding(get: { settings.ownColors ? "own" : "cover" }, set: { settings.ownColors = $0 == "own" }))
@@ -255,7 +260,7 @@ struct Panel: View {
         }
         let shown = screens()
         if shown.count > 1 {
-            Text(Settings.label("hiddenDisplays")).font(.system(size: 11, weight: .semibold)).foregroundStyle(Panel.quiet)
+            Text(Settings.label("hiddenDisplays")).font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 6).padding(.bottom, 1)
                 .help(Settings.help("hiddenDisplays"))
                 .accessibilityAddTraits(.isHeader)
@@ -361,7 +366,7 @@ private struct FoldRow<Trailing: View, Content: View>: View {
                 Button(action: flip) {
                     Name(text: title, size: 13).frame(maxWidth: .infinity, alignment: .leading).frame(height: 30).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(Bare())
                 .help(help ?? "")
                 .accessibilityLabel(title)
                 .accessibilityValue(open ? "Expanded" : "Collapsed")
@@ -369,11 +374,11 @@ private struct FoldRow<Trailing: View, Content: View>: View {
                 trailing.padding(.leading, 8)
                 Button(action: flip) {
                     Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(enabled ? Panel.quiet : Color.primary.opacity(0.25))
+                        .foregroundStyle(enabled ? AnyShapeStyle(.secondary) : AnyShapeStyle(Panel.dimmed))
                         .rotationEffect(.degrees(open ? 90 : 0)).animation(.easeOut(duration: 0.15), value: open)
                         .frame(width: Panel.chevron, height: 30).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(Bare())
                 .accessibilityHidden(true)                  // (the title is the one control that opens it)
             }
             .padding(.leading, Panel.margin - Panel.inset)
@@ -389,7 +394,12 @@ private struct FoldRow<Trailing: View, Content: View>: View {
     }
 }
 
-/// The fill behind an open fold and a note: visible in light and dark alike.
+/// A button that is only its label (a plain button fades its label again when disabled; the labels here dim themselves).
+private struct Bare: ButtonStyle {
+    func makeBody(configuration c: Configuration) -> some View { c.label.opacity(c.isPressed ? 0.7 : 1) }
+}
+
+/// The fill behind an open fold: visible in light and dark alike.
 private struct Well: View {
     @Environment(\.colorScheme) private var scheme
     var body: some View { RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(scheme == .dark ? 0.09 : 0.055)) }
@@ -400,7 +410,7 @@ private struct Name: View {
     let text: String
     var size: CGFloat = 12
     @Environment(\.isEnabled) private var enabled
-    var body: some View { Text(text).font(.system(size: size)).foregroundStyle(enabled ? Color.primary : Color.primary.opacity(0.35)).lineLimit(1) }
+    var body: some View { Text(text).font(.system(size: size)).foregroundStyle(enabled ? Color.primary : Panel.dimmed).lineLimit(1) }
 }
 
 /// A line of explanation inside a fold.
@@ -408,7 +418,7 @@ private struct Caption: View {
     let text: String
     init(_ text: String) { self.text = text }
     var body: some View {
-        Text(text).font(.system(size: 11)).foregroundStyle(Panel.quiet).fixedSize(horizontal: false, vertical: true)
+        Text(text).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 4)
     }
 }
@@ -441,7 +451,7 @@ private struct SliderRow: View {
                 Name(text: Settings.label(key)).frame(width: 80, alignment: .leading)
                 Slider(value: $value, in: Settings.range(key)) { Text(Settings.label(key)) }.labelsHidden()
                     .accessibilityValue(Text(Panel.spoken(key, value)))
-                Text(Panel.caption(key, value)).font(.system(size: 11)).monospacedDigit().foregroundStyle(enabled ? Panel.quiet : Color.primary.opacity(0.3))
+                Text(Panel.caption(key, value)).font(.system(size: 11)).monospacedDigit().foregroundStyle(.secondary)
                     .lineLimit(1).frame(width: 60, alignment: .trailing).accessibilityHidden(true)
             }
             .frame(height: 26)
@@ -451,7 +461,7 @@ private struct SliderRow: View {
                     Spacer(minLength: 4)
                     Text(ends.1).fixedSize()
                 }
-                .font(.system(size: 10)).foregroundStyle(enabled ? Panel.quiet : Color.primary.opacity(0.3))
+                .font(.system(size: 10)).foregroundStyle(.secondary)
                 .padding(.leading, 88).padding(.top, -6).padding(.bottom, 2)   // (from the slider's start to the line every control ends on)
                 .accessibilityHidden(true)
             }
@@ -460,28 +470,34 @@ private struct SliderRow: View {
     }
 }
 
-/// A note above the rows: an icon, a heading and what to do; with `close`, a button that puts it away.
-private struct Note<Content: View>: View {
+/// A note above the rows: an icon, a heading and a line, then its buttons across the note's width; with `close`, a
+/// button that puts it away.
+private struct Note<Content: View, Buttons: View>: View {
     let icon: String
     let tint: Color
+    let fill: Color                                     // tinted, so a note never reads as an open fold
     var close: (() -> Void)?
     @ViewBuilder var content: Content
+    @ViewBuilder var buttons: Buttons
     var body: some View {
-        HStack(alignment: .top, spacing: 8) {
-            Image(systemName: icon).foregroundStyle(tint).font(.system(size: 12)).frame(width: 16).padding(.top, 1).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 4) { content }
-            Spacer(minLength: 0)
-            if let close {
-                Button(action: close) {
-                    Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(Panel.quiet).frame(width: 24, height: 24).contentShape(Rectangle())
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 8) {
+                Image(systemName: icon).foregroundStyle(tint).font(.system(size: 12)).frame(width: 16).padding(.top, 1).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) { content }
+                Spacer(minLength: 0)
+                if let close {
+                    Button(action: close) {
+                        Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(.secondary).frame(width: 24, height: 24).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).padding(.top, -5).padding(.trailing, -6)
+                    .accessibilityLabel("Dismiss").help("Dismiss")
                 }
-                .buttonStyle(.plain).padding(.top, -5).padding(.trailing, -6)
-                .accessibilityLabel("Dismiss").help("Dismiss")
             }
+            HStack(spacing: 8) { buttons }.buttonStyle(.bordered).fixedSize()
         }
         .padding(.leading, Panel.margin - Panel.inset).padding(.trailing, 10).padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Well())
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(fill))
         .accessibilityElement(children: .contain)
     }
 }
@@ -583,9 +599,9 @@ private struct MenuItem: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 6) {
-                Text(title).foregroundStyle(enabled ? Color.primary : Color.primary.opacity(0.35))
+                Text(title).foregroundStyle(enabled ? Color.primary : Panel.dimmed)
                 Spacer(minLength: 8)
-                if let shortcut { Text(shortcut).foregroundStyle(Panel.quiet) }
+                if let shortcut { Text(shortcut).foregroundStyle(.secondary) }
             }
             .padding(.horizontal, Panel.margin - Panel.inset)
             .frame(height: 24)
@@ -601,6 +617,42 @@ private struct MenuItem: View {
     }
 }
 
+/// A colour of your own: a 20 pt swatch that opens the system's colour panel.
+private struct Swatch: View {
+    let label: String
+    @Binding var color: Color
+    @Environment(\.isEnabled) private var enabled
+    var body: some View {
+        Button { ColourPanel.shared.open(color, label) { color = $0 } } label: {
+            Circle().fill(color).frame(width: 20, height: 20)
+                .overlay(Circle().strokeBorder(Color.primary.opacity(0.2), lineWidth: 1))
+                .opacity(enabled ? 1 : 0.5)
+                .frame(width: 24, height: 24).contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .help(label)
+    }
+}
+
+/// The system's colour panel, for one swatch at a time.
+private final class ColourPanel: NSObject {
+    static let shared = ColourPanel()
+    private var apply: ((Color) -> Void)?
+    func open(_ color: Color, _ title: String, apply: @escaping (Color) -> Void) {
+        let p = NSColorPanel.shared
+        self.apply = nil                                // (setting its colour below must not reach the last swatch)
+        p.showsAlpha = false
+        p.color = NSColor(color)
+        p.setTarget(self)
+        p.setAction(#selector(changed(_:)))
+        p.level = .popUpMenu                            // (beside the panel, which floats as high)
+        self.apply = apply
+        p.orderFrontRegardless()
+    }
+    @objc private func changed(_ p: NSColorPanel) { apply?(Color(nsColor: p.color)) }
+}
+
 /// The quiet line for people who don't have Tidewall yet.
 private struct Advert: View {
     let action: () -> Void
@@ -612,7 +664,7 @@ private struct Advert: View {
                 Image(systemName: "arrow.up.right").font(.system(size: 8.5, weight: .semibold))
             }
             .font(.system(size: 11))
-            .foregroundStyle(hover ? Color.primary : Panel.quiet)
+            .foregroundStyle(hover ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

@@ -10,6 +10,8 @@ import Combine
 /// - `app.tidewall.addon.action` {id, action, anchor?}: open (the panel, dropped from `anchor`, the screen rect of
 ///   Tidewall's menu-bar button), checkUpdate, quit.
 /// - `app.tidewall.addon.state` {id, pid, version, values, menuHidden}: at launch, after every change, per hello.
+/// - `app.tidewall.addon.request` {id, request: "openPanel"}: opened again (Finder, Spotlight) while its icon is in
+///   Tidewall's menu: Tidewall answers with `open` and the anchor of its menu-bar button.
 ///
 /// Any app on this Mac can read these notices, so nothing in them ever says what's playing: only settings.
 ///
@@ -28,6 +30,7 @@ final class Addon: NSObject, ObservableObject {
         static let set = Notification.Name("app.tidewall.addon.set")
         static let action = Notification.Name("app.tidewall.addon.action")
         static let state = Notification.Name("app.tidewall.addon.state")
+        static let request = Notification.Name("app.tidewall.addon.request")
     }
 
     /// Tidewall's menu carries the controls, so the icon is hidden.
@@ -134,6 +137,13 @@ final class Addon: NSObject, ObservableObject {
         governed = on
         onGoverned?(on)
         if again { post() }
+    }
+
+    /// Asks Tidewall for something only it can give (openPanel: send `open` with your button's anchor).
+    func request(_ what: String) {
+        Addon.log("[addon] request \(what)")
+        DistributedNotificationCenter.default().postNotificationName(Name.request, object: nil, userInfo: ["id": Addon.id, "request": what],
+                                                                     deliverImmediately: true)
     }
 
     /// For the panel checks: governed without a Tidewall.

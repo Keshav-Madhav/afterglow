@@ -48,8 +48,9 @@ final class Dropdown {
         // The click that closes the panel by landing outside it can be the click on the icon itself.
         if isOpen || CACurrentMediaTime() - closedAt < 0.25 { return close() }
         guard let w = b.window else { return }
+        show(from: w.frame, how: "from its icon")
+        guard !Addon.isTestCopy else { return }
         button = b
-        show(from: w.frame)
         b.highlight(true)
     }
 
@@ -62,11 +63,15 @@ final class Dropdown {
             anchor = rect
             return place()
         }
-        show(from: rect)
+        show(from: rect, how: "from an anchor")
     }
 
-    private func show(from rect: NSRect) {
+    private func show(from rect: NSRect, how: String) {
         anchor = rect
+        if Addon.isTestCopy, let screen = screen {       // a test copy shows nothing: it says where it would drop
+            let f = Dropdown.frame(size: size, under: anchor, in: screen.visibleFrame)
+            return Addon.log("[panel] opens \(how): mid \(Int(f.midX)) top \(Int(f.maxY)) right \(Int(f.maxX)) screen right \(Int(screen.visibleFrame.maxX)) top \(Int(screen.visibleFrame.maxY))")
+        }
         isOpen = true
         onShow?(true)
         place()
@@ -90,9 +95,14 @@ final class Dropdown {
         }
     }
 
-    private func place() {
+    /// The screen it drops on: the one its anchor is on.
+    private var screen: NSScreen? {
         let middle = NSPoint(x: anchor.midX, y: anchor.midY)
-        guard let screen = NSScreen.screens.first(where: { NSMouseInRect(middle, $0.frame, false) }) ?? NSScreen.main else { return }
+        return NSScreen.screens.first(where: { NSMouseInRect(middle, $0.frame, false) }) ?? NSScreen.main
+    }
+
+    private func place() {
+        guard let screen else { return }
         panel.setFrame(Dropdown.frame(size: size, under: anchor, in: screen.visibleFrame), display: true)
         panel.invalidateShadow()
     }
