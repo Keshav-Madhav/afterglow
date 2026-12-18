@@ -62,6 +62,10 @@ struct Panel: View {
     static let quiet = Color(nsColor: NSColor(name: nil) { a in
         a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(white: 1, alpha: 0.62) : NSColor(white: 0, alpha: 0.6)
     })
+    /// A well's fill (an open fold, a note that only informs): visible in light and dark alike.
+    static let well = Color(nsColor: NSColor(name: nil) { a in
+        a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(white: 1, alpha: 0.09) : NSColor(white: 0, alpha: 0.055)
+    })
     /// Secondary text in a row that can't be changed now: dimmed with its name.
     static let quieter = Color.primary.opacity(0.38)
 
@@ -157,13 +161,15 @@ struct Panel: View {
                 // (switched off for a meeting, you can still pause; the glyph, not its hit area, lines up)
                 if !idle { PlayerButtons(scene: scene).padding(.trailing, -7) }
             }
-            // Ember's one haze: a warm glow behind the song while it plays (fainter on the light material)
-            .background(alignment: .leading) {
+            // Ember's one haze: a warm wash across the song's row while it plays, inside the panel's 6 pt inset like a
+            // well, strongest under the cover (barely there on the light material)
+            .background {
                 if !idle, !off {
-                    // (a gradient that fades out inside its own ellipse: soft without a blur)
-                    let haze = Ember.pair(0xE8452A, 0xFF5B2E, 0.18, 0.30)
-                    EllipticalGradient(colors: [haze, haze.opacity(0)], center: .center, startRadiusFraction: 0, endRadiusFraction: 0.5)
-                        .frame(width: 230, height: 100).offset(x: -60).allowsHitTesting(false).accessibilityHidden(true)
+                    let haze = Ember.pair(0xFF8A4C, 0xFF5B2E, 0.08, 0.22)
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .fill(LinearGradient(colors: [haze, haze.opacity(0.45), haze.opacity(0)], startPoint: .leading, endPoint: .trailing))
+                        .padding(.leading, -(Panel.margin - Panel.inset)).padding(.trailing, -Panel.chevron).padding(.vertical, -5)
+                        .allowsHitTesting(false).accessibilityHidden(true)
                 }
             }
         }
@@ -187,7 +193,7 @@ struct Panel: View {
         if silent != nil || moved {
             VStack(spacing: 8) {
                 if let silent {
-                    Note(icon: "speaker.slash.fill", tint: Ember.amber, fill: Ember.pair(0xA8501A, 0xF2944A, 0.10, 0.13)) {     // (a warning: Ember's burnt orange)
+                    Note(icon: "speaker.slash.fill", tint: Ember.amber, fill: Ember.pair(0xE8742A, 0xE8742A, 0.12, 0.16)) {     // (a warning: Ember's burnt orange)
                         Text("The light can’t hear your music").font(.system(size: 12, weight: .semibold))
                         Text("Turn on Afterglow in Privacy & Security → System Audio Recording Only.").font(.system(size: 11.5))
                             .foregroundStyle(Panel.quiet).fixedSize(horizontal: false, vertical: true)
@@ -200,8 +206,8 @@ struct Panel: View {
                     }
                 }
                 if moved {
-                    // (news: Ember's deep red; its glyph lifted to read on the dark material)
-                    Note(icon: "menubar.rectangle", tint: Ember.pair(0x7C1A10, 0xFF6A45), fill: Ember.pair(0x7C1A10, 0x5C120C, 0.08, 0.45), close: { settings.governedNoteSeen = true }) {
+                    // (news, not a warning: the neutral well, with Ember only in its glyph)
+                    Note(icon: "menubar.rectangle", tint: Ember.coreText, fill: Panel.well, close: { settings.governedNoteSeen = true }) {
                         Text("Now in Tidewall’s menu").font(.system(size: 12, weight: .semibold))
                         Text("Afterglow’s own icon hides\nwhile Tidewall runs.").font(.system(size: 11.5)).foregroundStyle(Panel.quiet)
                             .fixedSize(horizontal: false, vertical: true)
@@ -306,11 +312,10 @@ struct Panel: View {
 
     @ViewBuilder private var footer: some View {
         VStack(spacing: 0) {
-            MenuItem(title: "Full Screen", shortcut: "⌃⌘F", help: "The cover, lyrics and light on this display, with the song’s controls and nothing else. Esc leaves.") {
+            // (no shortcut: ⌃⌘F is macOS's own Enter Full Screen in every app; and it works switched off, being asked for)
+            MenuItem(title: "Full Screen", help: "The cover, lyrics and light on this display, with the song’s controls and nothing else. Esc leaves.") {
                 onFullScreen?()
             }
-            .keyboardShortcut("f", modifiers: [.control, .command])
-            .disabled(!settings.enabled)
             switch updater.state {
             case .ready(let v): MenuItem(title: "Restart to Install \(v)", dot: true) { updater.install() }
             case .blocked(let v, let why): MenuItem(title: "Download Afterglow \(v)…", help: why, dot: true) { updater.install() }
@@ -528,8 +533,8 @@ private struct Note<Content: View, Buttons: View>: View {
                     .accessibilityLabel("Dismiss").help("Dismiss")
                 }
             }
-            // (their words in Ember's red for text: the core red is too dark on a note's deep-red fill)
-            HStack(spacing: 8) { buttons }.buttonStyle(.bordered).fixedSize().tint(Ember.coreText)
+            // (in the label colour, as a system button's: the note's fill already says what kind it is)
+            HStack(spacing: 8) { buttons }.buttonStyle(.bordered).fixedSize().tint(nil)
         }
         .padding(.leading, Panel.margin - Panel.inset).padding(.trailing, 10).padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)

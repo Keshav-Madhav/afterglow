@@ -85,7 +85,7 @@ final class Settings: ObservableObject {
         "enabled": true, "showCover": true, "onlineCovers": true, "lyrics": true, "lyricsLead": 0.0, "lyricsSpeed": 0.0, "lyricsStyle": LyricsStyle.words.rawValue,
         "lyricsSize": 1.0, "lyricsWeight": LyricsWeight.bold.rawValue, "lyricsMotion": LyricsMotion.lively.rawValue, "showTitle": true, "keepCover": false, "aboveWindows": false, "lockScreen": true, "keepAwake": false,
         "motion": Motion.music.rawValue, "thickness": 26.0, "glow": 0.6, "reactivity": 0.6, "travel": 0.5, "brightness": 0.85,
-        "ownColors": false, "colorA": Ember.list(Ember.lightA), "colorB": Ember.list(Ember.lightB), "hiddenDisplays": [String](), "autoUpdate": true, "governedNoteSeen": false,
+        "ownColors": false, "colorA": Ember.list(Ember.lightA), "colorB": Ember.list(Ember.lightB), "hiddenDisplays": [String](), "autoUpdate": true, "governedNoteSeen": false, "fullscreenHintSeen": false,
     ]
 
     @Published var enabled: Bool { didSet { store.set(enabled, forKey: "enabled") } }
@@ -120,6 +120,8 @@ final class Settings: ObservableObject {
     @Published var autoUpdate: Bool { didSet { store.set(autoUpdate, forKey: "autoUpdate") } }
     /// The panel's one-time note that the icon now lives in Tidewall's menu has been seen (not a setting Tidewall sees).
     @Published var governedNoteSeen: Bool { didSet { store.set(governedNoteSeen, forKey: "governedNoteSeen") } }
+    /// Full Screen's one-time hint of its keys has been shown (not a setting Tidewall sees).
+    @Published var fullscreenHintSeen: Bool { didSet { store.set(fullscreenHintSeen, forKey: "fullscreenHintSeen") } }
 
     private init() {
         if Settings.scratch == nil, Bundle.main.bundleIdentifier == "app.afterglow" {
@@ -153,6 +155,7 @@ final class Settings: ObservableObject {
         hiddenDisplays = Set(store.stringArray(forKey: "hiddenDisplays") ?? [])
         autoUpdate = store.bool(forKey: "autoUpdate")
         governedNoteSeen = store.bool(forKey: "governedNoteSeen")
+        fullscreenHintSeen = store.bool(forKey: "fullscreenHintSeen")
     }
 
     var ownPalette: Palette { Palette(a: Settings.p3(colorA), b: Settings.p3(colorB)) }

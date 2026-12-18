@@ -1208,6 +1208,7 @@ enum Check {
             "it draws the scene itself, with the lyrics, the song and its controls over it")
         say(rests == ["DESK 7 rests"] && !wall.drawing, "the desktop under it rests (no frames), and Tidewall would be told display 7 is covered")
         say(!NSApp.isActive, "the check took no keyboard")
+        say(fs.hintShown && s.fullscreenHintSeen, "the first time, the keys are shown (and that's remembered)")
         if let p = FullScreen.pointerScreen { say(NSMouseInRect(NSEvent.mouseLocation, p.frame, false), "it would open on the display with the pointer (\(p.localizedName))") }
 
         // the controls and the pointer
@@ -1253,6 +1254,35 @@ enum Check {
         fs.control(.seek(100))
         say(asked == [.seek(100)] && abs(fs.shownPosition() - 100) < 0.3, "a seek is passed on, and the line stands there until the player says where it went")
 
+        // accessibility: VoiceOver on, or a control with the keyboard's focus, keeps the controls
+        move()
+        fs.voiceOver = { true }
+        fs.accessibilityChanged()
+        let t3 = CACurrentMediaTime()
+        until(t3 + 3.2)
+        say(fs.controlsShown, "with VoiceOver on, the controls stay (3.2 s still)")
+        fs.voiceOver = { false }
+        fs.accessibilityChanged()
+        until(CACurrentMediaTime() + 2.8)
+        say(!fs.controlsShown, "VoiceOver off again: they go 2.5 s later")
+        fs.keyboardFocus = true
+        let t4 = CACurrentMediaTime()
+        until(t4 + 3.2)
+        say(fs.controlsShown, "a control with the keyboard's focus keeps them (3.2 s still)")
+        asked = []
+        press(w, 49, " ")
+        say(asked.isEmpty, "...and Space presses that control instead of playing or pausing")
+        fs.keyboardFocus = false
+        until(CACurrentMediaTime() + 2.8)
+        say(!fs.controlsShown, "focus gone: they go 2.5 s later")
+        fs.progressFocused = true
+        asked = []
+        let at = fs.shownPosition()
+        press(w, 124, "\u{F703}", [.numericPad, .function])
+        if case .seek(let to)? = asked.first { say(abs(to - (at + 10)) < 0.6, String(format: "the progress line focused: → moves 10 s on (%.1f to %.1f)", at, to)) }
+        else { say(false, "the progress line focused: → moves 10 s on (asked \(asked))") }
+        fs.progressFocused = false
+
         // layouts with several groups of controls (Glass, Clock): from one to the next is not leaving them
         fs.hover("left", true); fs.hover("middle", true); fs.hover("left", false)
         let stays = fs.overControls
@@ -1270,6 +1300,38 @@ enum Check {
             wait(0.4)
             say(!fs.isOpen && wall.drawing && !scene.fullscreen, "\(name) leaves too")
         }
+
+        // asked for again while it's up behind another app: it comes to the front, and stays open
+        open()
+        wait(0.2)
+        say(!fs.hintShown, "the second time, no hint")
+        if let w2 = fs.window {
+            NotificationCenter.default.post(name: NSApplication.didResignActiveNotification, object: NSApp)
+            wait(0.05)
+            let behind = w2.level == .normal
+            fs.show()
+            wait(0.1)
+            say(behind && fs.window === w2 && w2.level == .mainMenu && fs.isOpen, "behind another app, choosing Full Screen brings it to the front; it doesn't close")
+        }
+        fs.close()
+        wait(0.4)
+
+        // switched off: Full Screen is asked for, so it still gets the cover
+        s.enabled = false
+        let off = Scene(loader: ArtworkLoader(renderer: r))
+        off.audio.simulated = true
+        off.update(song, art: MadeCover.make(for: song, side: 600))
+        wait(1)
+        let none = off.art == nil
+        let offFS = FullScreen(scene: off, renderer: r)
+        offFS.activates = false
+        offFS.open(frame: frame, key: "OFF", display: 8)
+        let got = Date().addingTimeInterval(5)
+        while off.art == nil && Date() < got { wait(0.05) }
+        say(none && off.art != nil && off.coverWanted, "switched off, no cover is loaded; opening Full Screen loads it")
+        offFS.close()
+        wait(0.4)
+        s.enabled = true
 
         // Cover as wallpaper off: Full Screen still shows the cover, the desktop doesn't
         s.showCover = false
@@ -1349,7 +1411,7 @@ enum Check {
             let info = CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue
             return CGContext(data: &px, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpace(name: CGColorSpace.displayP3)!, bitmapInfo: info)!.makeImage()!
         }
-        func write(_ name: String, _ scene: Scene, _ fs: FullScreen) throws {
+        @discardableResult func write(_ name: String, _ scene: Scene, _ fs: FullScreen) throws -> (back: CGImage, all: CGImage) {
             let back = background(scene)
             fs.backdrop = (back, CGFloat(scale))                // (glass is drawn from it: macOS draws none off screen)
             let top: CGImage? = MainActor.assumeIsolated {
@@ -1369,7 +1431,25 @@ enum Check {
             CGImageDestinationAddImage(d, image, [kCGImageDestinationLossyCompressionQuality: 0.9] as CFDictionary)
             guard CGImageDestinationFinalize(d) else { throw Failure("can't write \(name)") }
             print("drew \(name).jpg \(w)×\(h)")
+            return (back, image)
         }
+        /// Relative luminance (Display P3) of every pixel of `image` in `box` (fractions of its width and height, from the top
+        /// left), at a quarter of its size.
+        func luminances(_ image: CGImage, _ box: CGRect) -> [Double] {
+            let qw = w / 4, qh = h / 4
+            var px = [UInt8](repeating: 0, count: qw * qh * 4)
+            px.withUnsafeMutableBytes { raw in
+                let c = CGContext(data: raw.baseAddress, width: qw, height: qh, bitsPerComponent: 8, bytesPerRow: qw * 4, space: CGColorSpace(name: CGColorSpace.displayP3)!,
+                                  bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+                c.draw(image, in: CGRect(x: 0, y: 0, width: qw, height: qh))
+            }
+            func lin(_ v: UInt8) -> Double { let c = Double(v) / 255; return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
+            return (Int(box.minY * Double(qh))..<Int(box.maxY * Double(qh))).flatMap { y in (Int(box.minX * Double(qw))..<Int(box.maxX * Double(qw))).map { x in
+                let i = (y * qw + x) * 4
+                return 0.2290 * lin(px[i]) + 0.6917 * lin(px[i + 1]) + 0.0793 * lin(px[i + 2])
+            } }
+        }
+        func ratio(_ a: Double, _ b: Double) -> Double { (max(a, b) + 0.05) / (min(a, b) + 0.05) }
 
         (s.lyricsStyle, s.lyricsSize, s.lyricsWeight, s.lyricsMotion, s.lyrics) = (LyricsStyle(rawValue: UserDefaults.standard.string(forKey: "shotStyle") ?? "") ?? .words, 1, .bold, .lively, true)
         let now = Date().timeIntervalSince1970
@@ -1380,12 +1460,17 @@ enum Check {
         guard let raw = CIImage(data: light.data), let pale = CIContext().createCGImage(raw.applyingFilter("CIExposureAdjust", parameters: ["inputEV": 2.0])
                 .applyingFilter("CIColorControls", parameters: ["inputSaturation": 0.8, "inputContrast": 0.85]), from: raw.extent),
               let paleData = NSBitmapImageRep(cgImage: pale).representation(using: .jpeg, properties: [.compressionFactor: 0.92]) else { throw Failure("no pale cover") }
+        // and a near-white one: paper white, a white sun, a pale ground (painted here)
+        let white = paintCover(SIMD3(0.98, 0.97, 0.95), SIMD3(0.88, 0.86, 0.83), SIMD3(1, 1, 1))
         let covers = [
             (name: "dark", track: Track(title: "Paper Lanterns", artist: darkArtist, album: dark.name, artKey: "made-dark", playing: true, length: 228, at: 72, when: now, canSeek: true),
              art: dark.data, brightness: 0.85, note: String(format: "a dark made cover (album “%@”, %.0f%% light), brightness as set (85%%)", dark.name, dark.light * 100)),
             (name: "light", track: Track(title: "Salt and Honey", artist: lightArtist, album: light.name, artKey: "made-light", playing: true, length: 251, at: 72, when: now, canSeek: true),
              art: paleData, brightness: 1.0, note: String(format: "a light cover: the lightest made one (album “%@”) lightened 2 EV, %.0f%% light, at full brightness", light.name, luminance(paleData) * 100)),
+            (name: "white", track: Track(title: "White Rooms", artist: "Paper Harbour", album: "Linen", artKey: "made-white", playing: true, length: 205, at: 72, when: now, canSeek: false),
+             art: white, brightness: 1.0, note: String(format: "a near-white cover painted here (%.0f%% light), at full brightness; a player that can't be moved through", luminance(white) * 100)),
         ]
+        var contrast: [(String, String)] = []
         var drawn: [String: String] = [:]                       // file: what it shows
         for v in covers {
             s.brightness = v.brightness
@@ -1393,10 +1478,35 @@ enum Check {
             for shown in [true, false] {
                 fs.pretend(controls: shown)
                 let file = "glass-\(v.name)-\(shown ? "controls" : "still")"
-                try write(file, scene, fs)
+                let made = try write(file, scene, fs)
                 drawn[file] = "\(shown ? "Controls shown (the pointer moved)" : "Controls gone (2.5 s still)"), \(v.note)"
+                guard shown else { continue }
+                // what's behind the lyrics: the frame where words go, darkened by the veil as Full Screen lays it
+                let veil = FullScreenView.veil(light: scene.coverLight, brightness: s.brightness)
+                let band = luminances(made.back, CGRect(x: 0.1, y: 0.35, width: 0.8, height: 0.3)).map { $0 * pow(1 - veil, 2.2) }.sorted()
+                let behind = band[band.count * 9 / 10]
+                // the sung word's colour: the cover's accent, as the scene picks it
+                let src = CGImageSourceCreateWithData(v.art as CFData, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) }!
+                let accent = LyricsColor.values(Palette(image: src)).0
+                func lin(_ c: Float) -> Double { let c = Double(c); return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
+                let ya = 0.2290 * lin(accent.x) + 0.6917 * lin(accent.y) + 0.0793 * lin(accent.z)
+                // under the middle glass: its median (the type on it is a small part)
+                let k = min(1.45, max(0.85, size.height / 900)), mw = min(520 * k, size.width - 80 * k - 40 * k - 400 * k)
+                let glass = luminances(made.all, CGRect(x: (size.width - mw) / 2 / size.width + 0.02, y: (size.height - 104 * k) / size.height + 0.01,
+                                                        width: mw / size.width - 0.04, height: 64 * k / size.height - 0.02)).sorted()
+                let g = glass[glass.count / 2]
+                let line = String(format: "behind the lyrics %.3f (veil %.0f%%): white words %.1f:1, the sung word %.1f:1; under the glass %.3f: white type %.1f:1",
+                                  behind, veil * 100, ratio(1, behind), ratio(ya, behind), g, ratio(1, g))
+                contrast.append((v.name, line))
+                print("contrast, \(v.name) cover: \(line)")
             }
         }
+        // the first time: the keys
+        s.brightness = 0.85
+        let (first, firstFS) = stage(covers[0].track, covers[0].art)
+        firstFS.pretend(controls: true, hint: true)
+        try write("glass-first-time", first, firstFS)
+        drawn["glass-first-time"] = "The first time: the keys, for six seconds (the dark cover)"
         s.brightness = 0.85
         let (idle, idleFS) = stage(Track(), nil)
         idleFS.pretend(controls: true)
@@ -1419,8 +1529,11 @@ enum Check {
             + "MadeCover only makes dusks, so the light one is a made cover lightened by 2 EV, standing in for the white covers real albums often have. "
             + "Glass: macOS draws no glass or material in a window off screen, so in these pictures it's drawn from the picture behind it (blurred, lifted a "
             + "little, lit at the rim); on screen it's the system's own Liquid Glass (macOS 26 and later) or its frosted material (macOS 15). Click any picture for full size.</p>"
+            + "<h2>Contrast</h2><p>" + contrast.map { "<b>\($0.0) cover</b>: \($0.1)" }.joined(separator: "<br>")
+            + "<br>(Behind the lyrics: the 90th percentile of the frame's luminance where words go, darkened by the veil Full Screen lays there. "
+            + "The sung word: the cover's accent. Under the glass: the median of the middle piece, as drawn here.)</p>"
             + "<h2>Glass</h2><div class=row>"
-        for file in ["glass-dark-controls", "glass-dark-still", "glass-light-controls", "glass-light-still"] {
+        for file in ["glass-dark-controls", "glass-dark-still", "glass-light-controls", "glass-white-controls", "glass-white-still", "glass-first-time"] {
             html += "<figure><a href=\"\(file).jpg\"><img src=\"\(file).jpg\" alt=\"\(drawn[file] ?? file)\"></a><figcaption>\(drawn[file] ?? file)</figcaption></figure>"
         }
         html += "</div>"
@@ -1435,18 +1548,7 @@ enum Check {
     /// Covers made here for the colour checks, 600 px: a sky-to-ground gradient, a bright disc and a dark band, in one
     /// family of colours each, and two of MadeCover's. No artwork from anywhere.
     static func testCovers() -> [(name: String, data: Data)] {
-        func paint(_ top: SIMD3<Double>, _ bottom: SIMD3<Double>, _ spot: SIMD3<Double>) -> Data {
-            let n = 600, space = CGColorSpace(name: CGColorSpace.sRGB)!
-            let c = CGContext(data: nil, width: n, height: n, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
-            func cg(_ v: SIMD3<Double>, _ a: Double = 1) -> CGColor { CGColor(colorSpace: space, components: [v.x, v.y, v.z, a])! }
-            c.drawLinearGradient(CGGradient(colorsSpace: space, colors: [cg(top), cg(bottom)] as CFArray, locations: [0, 1])!,
-                                 start: CGPoint(x: 0, y: n), end: CGPoint(x: 0, y: 0), options: [])
-            c.drawRadialGradient(CGGradient(colorsSpace: space, colors: [cg(spot), cg(spot, 0)] as CFArray, locations: [0.35, 1])!,
-                                 startCenter: CGPoint(x: 380, y: 400), startRadius: 0, endCenter: CGPoint(x: 380, y: 400), endRadius: 170, options: [])
-            c.setFillColor(cg(bottom * 0.6))
-            c.fill(CGRect(x: 0, y: 70, width: n, height: 60))
-            return NSBitmapImageRep(cgImage: c.makeImage()!).representation(using: .png, properties: [:])!
-        }
+        let paint = paintCover
         return [
             ("grey", paint(SIMD3(0.80, 0.80, 0.80), SIMD3(0.10, 0.10, 0.10), SIMD3(1, 1, 1))),
             ("washed-out dark", paint(SIMD3(0.17, 0.20, 0.22), SIMD3(0.05, 0.06, 0.07), SIMD3(0.40, 0.45, 0.47))),
@@ -1456,6 +1558,20 @@ enum Check {
             ("made: Night Ferry", MadeCover.make(for: Track(title: "x", artist: "The Quiet Coast", album: "Night Ferry"), side: 600)!),
             ("made: Lantern Season", MadeCover.make(for: Track(title: "x", artist: "Marigold Avenue", album: "Lantern Season"), side: 600)!),
         ]
+    }
+
+    /// A test cover, 600 px: a sky-to-ground gradient, a bright disc and a dark band. (Made here: no artwork.)
+    static func paintCover(_ top: SIMD3<Double>, _ bottom: SIMD3<Double>, _ spot: SIMD3<Double>) -> Data {
+        let n = 600, space = CGColorSpace(name: CGColorSpace.sRGB)!
+        let c = CGContext(data: nil, width: n, height: n, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        func cg(_ v: SIMD3<Double>, _ a: Double = 1) -> CGColor { CGColor(colorSpace: space, components: [v.x, v.y, v.z, a])! }
+        c.drawLinearGradient(CGGradient(colorsSpace: space, colors: [cg(top), cg(bottom)] as CFArray, locations: [0, 1])!,
+                             start: CGPoint(x: 0, y: n), end: CGPoint(x: 0, y: 0), options: [])
+        c.drawRadialGradient(CGGradient(colorsSpace: space, colors: [cg(spot), cg(spot, 0)] as CFArray, locations: [0.35, 1])!,
+                             startCenter: CGPoint(x: 380, y: 400), startRadius: 0, endCenter: CGPoint(x: 380, y: 400), endRadius: 170, options: [])
+        c.setFillColor(cg(bottom * 0.6))
+        c.fill(CGRect(x: 0, y: 70, width: n, height: 60))
+        return NSBitmapImageRep(cgImage: c.makeImage()!).representation(using: .png, properties: [:])!
     }
 
     /// 1.1's lyric colours (a fixed warm yellow for any cover with little colour), for the before-and-after strip only.

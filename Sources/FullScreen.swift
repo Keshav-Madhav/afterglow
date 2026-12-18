@@ -3,8 +3,9 @@ import Combine
 import SwiftUI
 
 /// Full Screen: the cover, its lyrics, the light and the song's controls on one display, and nothing else. Not the
-/// desktop and not the lock screen: a window of its own, in front (the panel's Full Screen, ⌃⌘F while it's open, or
-/// Tidewall's `fullscreen` action). It opens on the display with the pointer.
+/// desktop and not the lock screen: a window of its own, in front (the panel's Full Screen, or Tidewall's `fullscreen`
+/// action; while Afterglow is switched off too, as it's asked for). It opens on the display with the pointer; asked for
+/// while it's up (behind another app, say), it comes to the front.
 ///
 /// A borderless window over the whole display, menu bar and notch included, at the menu bar's level, rather than
 /// macOS's own full screen (a space of its own):
@@ -16,9 +17,10 @@ import SwiftUI
 /// While another app is in front it drops to an ordinary window's level, so Command-Tab shows that app (and on a
 /// second display it stays up beside your work); clicked again, it covers the menu bar and the Dock again.
 ///
-/// Keys: Space plays or pauses, ← and → previous and next, L lyrics on or off, Esc or F (⌃⌘F, ⌘W) leaves. The controls
-/// and the pointer go after 2.5 s of stillness, and come back when the mouse moves. While it's up, the desktop under it
-/// rests: its frames are let go, and Tidewall is told that screen is covered.
+/// Keys: Space plays or pauses, ← and → previous and next, L lyrics on or off, Esc or F (⌃⌘F, ⌘W) leaves; the first
+/// time, a hint says so. The controls and the pointer go after 2.5 s of stillness and come back when the mouse moves,
+/// but never while VoiceOver is on or a control has the keyboard's focus. While it's up, the desktop under it rests:
+/// its frames are let go, and Tidewall is told that screen is covered.
 final class FullScreen: NSObject, ObservableObject {
     static let still = 2.5                                  // seconds without a move before the controls and pointer go
 
@@ -36,6 +38,16 @@ final class FullScreen: NSObject, ObservableObject {
     /// For the renders: the picture behind the controls (and its scale), so glass can be drawn from it off screen, where
     /// macOS draws no glass or material of its own.
     var backdrop: (image: CGImage, scale: CGFloat)?
+    /// A control has the keyboard's focus (Tab, with keyboard navigation on): the controls stay, and Space presses it.
+    var keyboardFocus = false { didSet { if keyboardFocus != oldValue { moved() } } }
+    /// The progress line has the keyboard's focus: ← and → move through the song by 10 s instead of changing songs.
+    var progressFocused = false
+    /// VoiceOver is on: the controls never go (they're how it's used). Its focus moving counts as a move.
+    var voiceOver: () -> Bool = { NSWorkspace.shared.isVoiceOverEnabled }
+    private var voiceOverWatch: NSKeyValueObservation?
+    /// The keys, said once, the first time it opens.
+    @Published private(set) var hintShown = false
+    private var hintEnd: DispatchWorkItem?
     private var menuOpen = false
     private(set) var window: NSWindow?
     private(set) var screenKey = ""
@@ -71,8 +83,17 @@ final class FullScreen: NSObject, ObservableObject {
         return NSScreen.screens.first { NSMouseInRect(m, $0.frame, false) } ?? NSScreen.main
     }
 
-    func toggle() {
-        if isOpen { close() } else if let s = FullScreen.pointerScreen { open(on: s) }
+    /// The panel's Full Screen, or Tidewall's: opens it on the display with the pointer; already up (behind another app,
+    /// say), brings it to the front instead.
+    func show() {
+        guard let w = window else {
+            if let s = FullScreen.pointerScreen { open(on: s) }
+            return
+        }
+        if activates { NSApp.activate() }
+        raise(true)
+        w.makeKeyAndOrderFront(nil)
+        moved()
     }
 
     func open(on screen: NSScreen) { open(frame: screen.frame, key: screen.key, display: screen.displayID) }
@@ -107,6 +128,15 @@ final class FullScreen: NSObject, ObservableObject {
         scene.fullscreen = true
         controlsShown = true
         moved()
+        voiceOverWatch = NSWorkspace.shared.observe(\.isVoiceOverEnabled) { [weak self] _, _ in DispatchQueue.main.async { self?.accessibilityChanged() } }
+        let s = Settings.shared
+        if !s.fullscreenHintSeen {
+            s.fullscreenHintSeen = true
+            hintShown = true
+            let item = DispatchWorkItem { [weak self] in self?.hintShown = false }
+            hintEnd = item
+            DispatchQueue.main.asyncAfter(deadline: .now() + 6, execute: item)
+        }
 
         w.alphaValue = 0
         if activates { NSApp.activate() }
@@ -138,6 +168,10 @@ final class FullScreen: NSObject, ObservableObject {
         check = nil
         toastEnd?.cancel()
         toast = nil
+        hintEnd?.cancel()
+        hintShown = false
+        voiceOverWatch = nil
+        (keyboardFocus, progressFocused) = (false, false)
         if restingDesktop {
             restingDesktop = false
             onRest?(screenKey, displayID, false)
@@ -189,6 +223,8 @@ final class FullScreen: NSObject, ObservableObject {
         let mods = e.modifierFlags.intersection([.command, .control, .option]), letter = e.charactersIgnoringModifiers?.lowercased() ?? ""
         if letter == "f" && mods == [.command, .control] || letter == "w" && mods == .command { close(); return true }
         guard mods.isEmpty else { return false }
+        if keyboardFocus, e.keyCode == 49 || e.keyCode == 36 { return false }     // Space or Return: the focused control's
+        if progressFocused, e.keyCode == 123 || e.keyCode == 124 { nudge(e.keyCode == 124 ? 10 : -10); return true }
         switch e.keyCode {
         case 53: close()                                    // Esc
         case 49: control(.playPause)                        // Space
@@ -204,8 +240,18 @@ final class FullScreen: NSObject, ObservableObject {
         return true
     }
 
-    /// For the renders: the controls up or gone, as if the pointer had moved or stood still.
-    func pretend(controls shown: Bool) { controlsShown = shown }
+    /// For the renders: the controls up or gone, as if the pointer had moved or stood still; the first time's hint.
+    func pretend(controls shown: Bool, hint: Bool = false) { (controlsShown, hintShown) = (shown, hint) }
+
+    /// VoiceOver came or went: the controls show, and (without it) go again after the usual stillness.
+    func accessibilityChanged() { moved() }
+
+    /// 10 s on or back (the progress line's ← and →, and VoiceOver's adjust), where the player can be asked to seek.
+    func nudge(_ by: Double) {
+        let t = scene.track, length = Double(t.length)
+        guard t.canSeek, length > 1 else { return }
+        control(.seek(min(length - 1, max(0, shownPosition() + by))))
+    }
 
     /// A playback button or key: the controls show, so you see what it did.
     func control(_ c: NowPlaying.Command) {
@@ -240,7 +286,8 @@ final class FullScreen: NSObject, ObservableObject {
         guard let w = window else { return }
         let left = FullScreen.still - (CACurrentMediaTime() - lastMove)
         if left > 0.01 { return look(in: left) }
-        guard !overControls, !menuOpen else { return }       // (leaving them, or closing the menu, counts as a move)
+        // (leaving them, closing the menu, VoiceOver going and focus leaving all count as a move, and start the count again)
+        guard !overControls, !menuOpen, !keyboardFocus, !voiceOver() else { return }
         controlsShown = false
         if NSMouseInRect(NSEvent.mouseLocation, w.frame, false) { hidePointer() }
     }
@@ -333,25 +380,48 @@ final class FullScreen: NSObject, ObservableObject {
 // MARK: - what it shows
 
 /// The lyrics, big and in the middle, over the scene (drawn under it by a SceneView), and three pieces of glass along the
-/// bottom, mirrored about the middle: the song, its playback with where it is, and the lyrics' style with the way out.
-/// They come and go with the pointer. The glass is neutral; Ember marks what is live (the progress, what the pointer is on).
+/// bottom, mirrored: the song, its playback with where it is, and the lyrics' style with the way out. Each is as wide as
+/// what it holds; they're the same height, the same distance from their edges. They come and go with the pointer. The
+/// glass is neutral; Ember marks what the pointer is on, and the progress while it's being moved.
 struct FullScreenView: View {
     @ObservedObject var fs: FullScreen
     @ObservedObject var scene: Scene
+    @ObservedObject var settings = Settings.shared
     let size: CGSize
+    /// Which control has the keyboard's focus, and which VoiceOver's.
+    enum Part: Hashable { case back, play, next, progress, style, exit, out }
+    @FocusState private var focus: Part?
+    @AccessibilityFocusState private var spoken: Part?
 
     /// Sizes follow the display a little: a 900 pt tall screen is 1.
     private var k: CGFloat { min(1.45, max(0.85, size.height / 900)) }
+
+    /// How dark the veil behind the lyrics is: enough that what's behind them is at most 13% luminance, where white
+    /// words read 5.8:1 and a sung word in the cover's accent (lightness 0.8 or more) 3:1; nothing on a dark cover.
+    /// `light` is how light the cover's middle band is (its 90th percentile luminance), and the shader already darkens the
+    /// middle by about a third where words reach.
+    static func veil(light: Float, brightness: Double) -> Double {
+        let behind = Double(light) * pow(brightness * 0.66, 2.2)
+        return behind > 0.13 ? min(0.8, 1 - pow(0.13 / behind, 1 / 2.2)) : 0
+    }
+    /// The same for the glass at the bottom, where the picture is darkened for the song's name.
+    static func glassDim(light: Float, brightness: Double) -> Double {
+        let behind = Double(light) * pow(brightness * 0.55, 2.2)
+        return behind > 0.10 ? min(0.6, 1 - pow(0.10 / behind, 1 / 2.2)) : 0
+    }
 
     var body: some View {
         ZStack {
             if scene.track.title.isEmpty {
                 Idle(k: k, size: size)
-                ExitChip(fs: fs, k: k).controls(fs).frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, 44 * k)
+                ExitChip(fs: fs, k: k).focused($focus, equals: .out).accessibilityFocused($spoken, equals: .out)
+                    .controls(fs).frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, 44 * k)
             } else {
+                Veil(words: scene.words, darkness: FullScreenView.veil(light: scene.coverLight, brightness: settings.brightness), size: size)
                 LyricsView(state: scene.words, size: size)
                 glass
             }
+            if fs.hintShown { hint.transition(.opacity) }
             if let t = fs.toast {
                 Text(t).font(.system(size: 15 * k, weight: .semibold))
                     .padding(.horizontal, 16 * k).padding(.vertical, 9 * k)
@@ -361,26 +431,25 @@ struct FullScreenView: View {
             }
         }
         .frame(width: size.width, height: size.height)
+        .coordinateSpace(.named(GlassBack.space))
         .foregroundStyle(.white)
         .environment(\.colorScheme, .dark)
         .tint(Ember.core)                                  // (keyboard focus, and anything else that takes the accent)
         .animation(.easeInOut(duration: 0.25), value: fs.toast)
-    }
-
-    /// Where the three pieces go: the song and the way out are the same size, the same distance from their edges, on
-    /// one line with the playback between them.
-    static func glassFrames(_ size: CGSize, _ k: CGFloat) -> (left: CGRect, middle: CGRect, right: CGRect) {
-        let h = 64 * k, edge = 40 * k, gap = 20 * k, y = size.height - 40 * k - h
-        let middle = min(540 * k, size.width - 2 * edge - 2 * gap - 2 * 220 * k)
-        let side = min(240 * k, (size.width - 2 * edge - 2 * gap - middle) / 2)
-        return (CGRect(x: edge, y: y, width: side, height: h), CGRect(x: (size.width - middle) / 2, y: y, width: middle, height: h),
-                CGRect(x: size.width - edge - side, y: y, width: side, height: h))
+        .animation(.easeInOut(duration: 0.9), value: fs.hintShown)
+        .onChange(of: focus) { _, f in
+            fs.keyboardFocus = f != nil
+            fs.progressFocused = f == .progress
+        }
+        .onChange(of: spoken) { _, _ in fs.moved() }
     }
 
     private var glass: some View {
-        let f = FullScreenView.glassFrames(size, k), inset = 10 * k, art = f.left.height - 2 * inset
-        return ZStack(alignment: .topLeading) {
-            // the song (the cover's corners follow the glass's curve, an inset in from it)
+        let h = 64 * k, edge = 40 * k, gap = 20 * k, inset = 10 * k, art = h - 2 * inset
+        let middle = min(520 * k, size.width - 2 * edge - 2 * gap - 2 * 200 * k), side = (size.width - middle) / 2 - edge - gap
+        let dim = FullScreenView.glassDim(light: scene.coverLight, brightness: settings.brightness)
+        return ZStack(alignment: .bottom) {
+            // the song: 10 pt round the cover (its corners follow the glass's curve), 16 pt after the words
             HStack(spacing: 12 * k) {
                 Thumb(fs: fs, side: art, round: art / 2 * 0.62, k: k)
                 VStack(alignment: .leading, spacing: 3 * k) {
@@ -390,27 +459,67 @@ struct FullScreenView: View {
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .accessibilityElement(children: .combine)
-                Spacer(minLength: 0)
             }
-            .padding(.leading, inset).padding(.trailing, 18 * k)
-            .glassPiece(fs, f.left, size, "left")
+            .padding(.leading, inset).padding(.trailing, 16 * k)
+            .frame(height: h)
+            .background(GlassBack(fs: fs, screen: size, dim: dim))
+            .controls(fs, "left")
+            .frame(maxWidth: side, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
             // playback and where the song is
             HStack(spacing: 14 * k) {
-                Playback(fs: fs, scene: scene, k: k)
-                ProgressLine(fs: fs, track: scene.track, k: k).frame(maxWidth: .infinity)
+                HStack(spacing: 10 * k) {
+                    Round(symbol: "backward.fill", name: "Previous", size: 38 * k, glyph: 17 * k) { fs.control(.back) }
+                        .focused($focus, equals: .back).accessibilityFocused($spoken, equals: .back)
+                    Round(symbol: scene.track.playing ? "pause.fill" : "play.fill", name: scene.track.playing ? "Pause" : "Play", size: 48 * k, glyph: 24 * k) {
+                        fs.control(.playPause)
+                    }
+                    .focused($focus, equals: .play).accessibilityFocused($spoken, equals: .play)
+                    Round(symbol: "forward.fill", name: "Next", size: 38 * k, glyph: 17 * k) { fs.control(.next) }
+                        .focused($focus, equals: .next).accessibilityFocused($spoken, equals: .next)
+                }
+                ProgressLine(fs: fs, track: scene.track, k: k, focused: focus == .progress)
+                    .focused($focus, equals: .progress).accessibilityFocused($spoken, equals: .progress)
+                    .frame(maxWidth: .infinity)
             }
-            .padding(.leading, 8 * k).padding(.trailing, 22 * k)
-            .glassPiece(fs, f.middle, size, "middle")
+            .padding(.leading, 8 * k).padding(.trailing, 16 * k)
+            .frame(width: middle, height: h)
+            .background(GlassBack(fs: fs, screen: size, dim: dim))
+            .controls(fs, "middle")
             // the lyrics' style and the way out: the song's piece, mirrored
             HStack(spacing: 10 * k) {
-                Spacer(minLength: 0)
-                StyleButton(fs: fs, k: k)
+                StyleButton(fs: fs, k: k).focused($focus, equals: .style).accessibilityFocused($spoken, equals: .style)
                 Round(symbol: "arrow.down.right.and.arrow.up.left", name: "Exit Full Screen", size: art, glyph: 16 * k, help: "Exit Full Screen (Esc)", filled: true) { fs.close() }
+                    .focused($focus, equals: .exit).accessibilityFocused($spoken, equals: .exit)
             }
-            .padding(.trailing, inset).padding(.leading, 18 * k)
-            .glassPiece(fs, f.right, size, "right")
+            .padding(.leading, 16 * k).padding(.trailing, inset)
+            .frame(height: h)
+            .background(GlassBack(fs: fs, screen: size, dim: dim))
+            .controls(fs, "right")
+            .frame(maxWidth: side, alignment: .trailing)
+            .frame(maxWidth: .infinity, alignment: .trailing)
         }
-        .frame(width: size.width, height: size.height, alignment: .topLeading)
+        .padding(.horizontal, edge).padding(.bottom, edge)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+    }
+
+    /// The first time: what the keys do, for a few seconds.
+    private var hint: some View {
+        HStack(spacing: 18 * k) {
+            ForEach([("Space", "Play or pause"), ("←  →", "Previous, next"), ("L", "Lyrics"), ("esc", "Exit")], id: \.0) { key, what in
+                HStack(spacing: 8 * k) {
+                    Text(key).font(.system(size: 12 * k, weight: .semibold).monospaced())
+                        .padding(.horizontal, 7 * k).frame(minWidth: 26 * k, minHeight: 24 * k)
+                        .background(RoundedRectangle(cornerRadius: 6 * k, style: .continuous).fill(Color.white.opacity(0.16)))
+                    Text(what).font(.system(size: 13 * k, weight: .medium)).opacity(0.85)
+                }
+            }
+        }
+        .padding(.horizontal, 20 * k).frame(height: 48 * k)
+        .background(GlassBack(fs: fs, screen: size, dim: FullScreenView.glassDim(light: scene.coverLight, brightness: settings.brightness) + 0.1))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Keys: Space plays or pauses, left and right arrows go to the previous or next song, L shows or hides the lyrics, Escape leaves Full Screen.")
+        .frame(maxHeight: .infinity, alignment: .top).padding(.top, 56 * k)
     }
 }
 
@@ -421,41 +530,58 @@ private extension View {
     func controls(_ fs: FullScreen, _ part: String = "controls") -> some View {
         opacity(fs.controlsShown ? 1 : 0)
             .allowsHitTesting(fs.controlsShown)
+            .accessibilityHidden(!fs.controlsShown)
             .animation(.easeInOut(duration: fs.controlsShown ? 0.18 : 0.45), value: fs.controlsShown)
             .onHover { fs.hover(part, $0) }
     }
+}
 
-    /// One piece of glass, at its place on the screen (points from the top left), holding `self`.
-    func glassPiece(_ fs: FullScreen, _ rect: CGRect, _ screen: CGSize, _ part: String) -> some View {
-        frame(width: rect.width, height: rect.height)
-            .background(GlassBack(fs: fs, rect: rect, screen: screen))
-            .controls(fs, part)
-            .offset(x: rect.minX, y: rect.minY)
+/// A soft darkening behind the lyrics while they show, as much as a light cover needs (none on a dark one).
+private struct Veil: View {
+    @ObservedObject var words: LyricsState
+    let darkness: Double, size: CGSize
+    var body: some View {
+        EllipticalGradient(stops: [.init(color: .black.opacity(darkness), location: 0), .init(color: .black.opacity(darkness), location: 0.62),
+                                   .init(color: .black.opacity(0), location: 1)], center: .center, startRadiusFraction: 0, endRadiusFraction: 0.5)
+            .frame(width: size.width * 1.15, height: size.height * 0.95)
+            .frame(width: size.width, height: size.height)         // (laid out as the screen: wider only where it draws)
+            .opacity(words.showing && darkness > 0 ? 1 : 0)
+            .animation(.easeInOut(duration: 0.6), value: words.showing)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }
 
-/// Glass behind a group of controls: the system's own, Liquid Glass from macOS 26 and its frosted material before (white
-/// type reads on it: the bottom of the picture is darkened under it, as for the song's name). Off screen macOS draws
-/// neither (the renders), so there it is drawn from the picture behind it: blurred, lifted a little, lit at the rim.
+/// Glass behind a group of controls: the system's own, Liquid Glass from macOS 26 and its frosted material before,
+/// darkened by `dim` over a light cover so white type reads on it. Off screen macOS draws neither (the renders), so
+/// there it is drawn from the picture behind it (its place found in the view's coordinate space): blurred, lifted a
+/// little, lit at the rim.
 private struct GlassBack: View {
+    static let space = "fullscreen"
     @ObservedObject var fs: FullScreen
-    let rect: CGRect, screen: CGSize
+    let screen: CGSize
+    var dim: Double = 0
     var body: some View {
         let shape = Capsule()
         if let b = fs.backdrop {
-            Image(decorative: b.image, scale: b.scale).resizable().frame(width: screen.width, height: screen.height)
-                .blur(radius: 20, opaque: true)
-                .saturation(1.2)
-                .offset(x: -rect.minX, y: -rect.minY)
-                .frame(width: rect.width, height: rect.height, alignment: .topLeading)
-                .clipShape(shape)
-                .overlay(shape.fill(Color.white.opacity(0.08)))
-                .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.30), .white.opacity(0), .white.opacity(0.10)], startPoint: .top, endPoint: .bottom), lineWidth: 0.75))
-                .shadow(color: .black.opacity(0.22), radius: 16, y: 6)
+            GeometryReader { g in
+                let rect = g.frame(in: .named(GlassBack.space))
+                Image(decorative: b.image, scale: b.scale).resizable().frame(width: screen.width, height: screen.height)
+                    .blur(radius: 20, opaque: true)
+                    .saturation(1.2)
+                    .offset(x: -rect.minX, y: -rect.minY)
+                    .frame(width: rect.width, height: rect.height, alignment: .topLeading)
+                    .clipShape(shape)
+                    .overlay(shape.fill(Color.white.opacity(0.08)))
+                    .overlay(shape.fill(Color.black.opacity(dim)))
+                    .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.30), .white.opacity(0), .white.opacity(0.10)], startPoint: .top, endPoint: .bottom), lineWidth: 0.75))
+                    .shadow(color: .black.opacity(0.22), radius: 16, y: 6)
+            }
         } else if #available(macOS 26, *) {
-            Color.clear.glassEffect(.regular, in: shape)
+            Color.clear.glassEffect(dim > 0 ? .regular.tint(.black.opacity(dim)) : .regular, in: shape)
         } else {
             shape.fill(.ultraThinMaterial)
+                .overlay(shape.fill(Color.black.opacity(dim)))
                 .overlay(shape.strokeBorder(Color.white.opacity(0.14), lineWidth: 0.5))
                 .shadow(color: .black.opacity(0.25), radius: 16, y: 6)
         }
@@ -496,22 +622,6 @@ private struct Thumb: View {
         .clipShape(RoundedRectangle(cornerRadius: round, style: .continuous))
         .shadow(color: .black.opacity(0.4), radius: 8 * k, y: 2)
         .accessibilityHidden(true)
-    }
-}
-
-/// Previous, play or pause, next.
-private struct Playback: View {
-    @ObservedObject var fs: FullScreen
-    @ObservedObject var scene: Scene
-    let k: CGFloat
-    var body: some View {
-        HStack(spacing: 10 * k) {
-            Round(symbol: "backward.fill", name: "Previous", size: 38 * k, glyph: 17 * k) { fs.control(.back) }
-            Round(symbol: scene.track.playing ? "pause.fill" : "play.fill", name: scene.track.playing ? "Pause" : "Play", size: 48 * k, glyph: 24 * k) {
-                fs.control(.playPause)
-            }
-            Round(symbol: "forward.fill", name: "Next", size: 38 * k, glyph: 17 * k) { fs.control(.next) }
-        }
     }
 }
 
@@ -607,11 +717,14 @@ private struct StyleButton: View {
     }
 }
 
-/// How far into the song (in Ember: core to glow), and how long it is. Dragging it seeks, when the helper can pass a seek
-/// on and the song's length is known.
+/// How far into the song, and how long it is. White at rest; dragged or under the pointer it turns Ember and shows its
+/// knob, and it seeks, where the helper can pass a seek on and the song's length is known. A player that can't be moved
+/// through gets a quieter line, with no knob and nothing under the pointer. ← and → (when it has the keyboard's focus)
+/// and VoiceOver's adjust move 10 s.
 private struct ProgressLine: View {
     @ObservedObject var fs: FullScreen
     let track: Track, k: CGFloat
+    var focused = false
     @State private var drag: Double?                       // 0-1, while it's dragged
     @State private var over = false
 
@@ -631,17 +744,27 @@ private struct ProgressLine: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Position")
             .accessibilityValue(length > 0 ? "\(ProgressLine.time(at)) of \(ProgressLine.time(length))" : ProgressLine.time(at))
+            .accessibilityHint(seekable ? "Adjust to move 10 seconds." : "This player can't be moved through from here.")
+            .accessibilityAdjustableAction { d in
+                switch d {
+                case .increment: fs.nudge(10)
+                case .decrement: fs.nudge(-10)
+                @unknown default: break
+                }
+            }
         }
+        .focusable(interactions: .activate)               // (keyboard navigation only: a click doesn't take the focus)
     }
 
     private func line(_ at: Double, _ length: Double, _ seekable: Bool) -> some View {
         GeometryReader { g in
-            let f = min(1, max(0, at / length)), live = (over || drag != nil) && seekable, thick = live ? 6 * k : 4 * k
+            let f = min(1, max(0, at / length)), live = seekable && (over || drag != nil || focused), thick = seekable ? (live ? 6 * k : 4 * k) : 3 * k
             ZStack(alignment: .leading) {
-                Capsule().fill(Color.white.opacity(0.24)).frame(height: thick)
-                Capsule().fill(LinearGradient(colors: [Color(nsColor: Ember.srgb(0xC8321A)), Color(nsColor: Ember.srgb(0xFF5B2E))], startPoint: .leading, endPoint: .trailing))
+                Capsule().fill(Color.white.opacity(seekable ? 0.24 : 0.16)).frame(height: thick)
+                Capsule().fill(live ? AnyShapeStyle(LinearGradient(colors: [Color(nsColor: Ember.srgb(0xC8321A)), Color(nsColor: Ember.srgb(0xFF5B2E))],
+                                                                    startPoint: .leading, endPoint: .trailing))
+                                    : AnyShapeStyle(Color.white.opacity(seekable ? 0.92 : 0.55)))
                     .frame(width: max(thick, g.size.width * f), height: thick)
-                    .shadow(color: Color(nsColor: Ember.srgb(0xFF5B2E)).opacity(0.6), radius: 5 * k)
                 if live {
                     Circle().fill(.white).frame(width: 13 * k, height: 13 * k).shadow(color: .black.opacity(0.3), radius: 3).offset(x: g.size.width * f - 6.5 * k)
                 }
@@ -657,7 +780,8 @@ private struct ProgressLine: View {
             .animation(.easeOut(duration: 0.24), value: thick)
         }
         .frame(height: 18 * k)
-        .onHover { over = $0 }
+        .onHover { over = seekable && $0 }
+        .help(seekable ? "" : "This player can't be moved through from here.")
     }
 
     static func time(_ s: Double) -> String {

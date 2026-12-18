@@ -9,6 +9,9 @@ struct Palette: Equatable {
     /// The cover's own hue, however faint (OKLab): its most colourful part by how much of it there is. The lyrics take
     /// their colour from it when the cover has too little for the light's (LyricsColor). nil: not from a cover.
     var cast: SIMD3<Float>?
+    /// How light the cover's middle band is, where lyrics go: the 90th percentile of its luminance (0 black, 1 white).
+    /// Full Screen darkens what's behind the lyrics by it, so a light cover still lets white words read.
+    var centreLight: Float = 0
 
     /// Before any cover: Afterglow's own (Ember's glow and burnt orange).
     static let resting = Palette(a: Ember.lightA, b: Ember.lightB)
@@ -30,6 +33,12 @@ struct Palette: Equatable {
         let labs = (0..<n * n).map { i in
             OK.lab(SIMD3(Float(px[i * 4]), Float(px[i * 4 + 1]), Float(px[i * 4 + 2])) / 255)
         }
+        func lin(_ v: UInt8) -> Float { let c = Float(v) / 255; return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
+        let band = (n * 3 / 10..<n * 7 / 10).flatMap { y in (0..<n).map { x in
+            let i = (y * n + x) * 4
+            return 0.2290 * lin(px[i]) + 0.6917 * lin(px[i + 1]) + 0.0793 * lin(px[i + 2])        // (Display P3's luminance)
+        } }.sorted()
+        centreLight = band[band.count * 9 / 10]
 
         // k-means, seeded by always taking the pixel furthest from the seeds so far.
         var centres = [labs.reduce(.zero, +) / Float(labs.count)]

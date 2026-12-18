@@ -119,8 +119,7 @@ final class App: NSObject, NSApplicationDelegate {
         item.button?.appearsDisabled = !s.enabled
         scene.syncAudio()
         scene.syncAwake()
-        guard s.enabled else {
-            full.close()                                // (switched off: nothing is drawn, Full Screen included)
+        guard s.enabled else {                          // (switched off: nothing is drawn but Full Screen, if it's asked for)
             shownOn = []
             return tellNeighbours()
         }
@@ -133,16 +132,16 @@ final class App: NSObject, NSApplicationDelegate {
 
     /// Tidewall rests the screens Afterglow hides completely: under a cover that's fully up, and under Full Screen.
     private func tellNeighbours() {
-        guard Settings.shared.enabled else { return notice.set([]) }
-        notice.set(Array(Set((scene.hidesDesktop ? shownOn : []) + (fullOn.map { [$0] } ?? []))))
+        let covered = Settings.shared.enabled && scene.hidesDesktop ? shownOn : []
+        notice.set(Array(Set(covered + (fullOn.map { [$0] } ?? []))))
     }
 
-    /// The panel's Full Screen (⌃⌘F), or Tidewall's `fullscreen`: opens it on the display with the pointer, or leaves it.
+    /// The panel's Full Screen, or Tidewall's `fullscreen`: opens it on the display with the pointer, or (already up,
+    /// behind another app, say) brings it to the front. Switched off too: it's asked for.
     private func toggleFullScreen() {
-        if Addon.isTestCopy { return Addon.log("[fullscreen] \(full.isOpen ? "closes" : "opens on the display with the pointer")") }   // (shows nothing)
+        if Addon.isTestCopy { return Addon.log("[fullscreen] \(full.isOpen ? "comes to the front" : "opens on the display with the pointer")") }   // (shows nothing)
         dropdown.close()
-        guard full.isOpen || Settings.shared.enabled else { return }
-        full.toggle()
+        full.show()
     }
 
     @objc private func togglePanel() {

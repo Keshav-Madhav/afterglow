@@ -53,12 +53,14 @@ the view follows it), Stars, Web, Wall, Stack, Code and Chat. Shuffle gives ever
 size (60 to 150%), their weight (Bold as designed, Regular or Light) and how much they move (Lively as designed, Calm,
 or Fade, where words simply fade in), for every style at once.
 
-**Full Screen** (in the panel, ⌃⌘F while it's open) puts the song on one display with nothing else: the cover as the
-desktop draws it, big lyrics in the middle, the light round the edge and the notch, and three pieces of macOS glass along
-the bottom, mirrored: the song, its playback with where it is (drag it to move through the song, when the player lets
-it), and the lyrics' style with the way out. It opens on the display with the pointer. The glass and the pointer go
-after 2.5 s of stillness and come back when you move the mouse. Space plays or pauses, ← and → skip, L turns the lyrics
-on or off, Esc or F leaves. While it's up the desktop under
+**Full Screen** (in the panel, also while Afterglow is switched off) puts the song on one display with nothing else:
+the cover as the desktop draws it, big lyrics in the middle (a light cover is darkened behind them just enough for white
+words to read), the light round the edge and the notch, and three pieces of macOS glass along the bottom: the song, its
+playback with where it is (drag it to move through the song, when the player lets it), and the lyrics' style with the
+way out. It opens on the display with the pointer, or comes to the front if it's already up. The glass and the pointer
+go after 2.5 s of stillness and come back when you move the mouse, but stay while VoiceOver is on or a control has the
+keyboard's focus. Space plays or pauses, ← and → skip, L turns the lyrics on or off, Esc or F leaves; the first time,
+a hint says so. While it's up the desktop under
 it rests, the display stays awake while music plays, and with nothing playing it says so, quietly.
 
 While the Mac is locked it shows the cover, the light, lyrics, a clock and a small player. Touch the Mac and

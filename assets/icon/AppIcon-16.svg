@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+<defs>
+  <clipPath id="tclip"><path d="M383.41,100L640.59,100C722.19,100 763,103.98 799.79,112.14C854,129.79 894.21,170 911.86,224.21C920.02,261 924,301.81 924,383.41L924,640.59C924,722.19 920.02,763 911.86,799.79C894.21,854 854,894.21 799.79,911.86C763,920.02 722.19,924 640.59,924L383.41,924C301.81,924 261,920.02 224.21,911.86C170,894.21 129.79,854 112.14,799.79C103.98,763 100,722.19 100,640.59L100,383.41C100,301.81 103.98,261 112.14,224.21C129.79,170 170,129.79 224.21,112.14C261,103.98 301.81,100 383.41,100Z"/></clipPath>
+  <filter id="tshadow" x="-10%" y="-10%" width="120%" height="125%">
+    <feDropShadow dx="0" dy="10" stdDeviation="10" flood-color="#000" flood-opacity="0.32"/>
+  </filter>
+  <filter id="tb4" filterUnits="userSpaceOnUse" x="-200" y="-200" width="1424" height="1424"><feGaussianBlur stdDeviation="4"/></filter><filter id="tb8" filterUnits="userSpaceOnUse" x="-200" y="-200" width="1424" height="1424"><feGaussianBlur stdDeviation="8"/></filter><filter id="tb14" filterUnits="userSpaceOnUse" x="-200" y="-200" width="1424" height="1424"><feGaussianBlur stdDeviation="14"/></filter><filter id="tb24" filterUnits="userSpaceOnUse" x="-200" y="-200" width="1424" height="1424"><feGaussianBlur stdDeviation="24"/></filter><filter id="tb40" filterUnits="userSpaceOnUse" x="-200" y="-200" width="1424" height="1424"><feGaussianBlur stdDeviation="40"/></filter><filter id="tb70" filterUnits="userSpaceOnUse" x="-200" y="-200" width="1424" height="1424"><feGaussianBlur stdDeviation="70"/></filter>
+  <filter id="tsmoke" x="0" y="0" width="1024" height="1024" filterUnits="userSpaceOnUse">
+    <feTurbulence type="fractalNoise" baseFrequency="0.0042 0.009" numOctaves="4" seed="11" result="n"/>
+    <feColorMatrix in="n" type="matrix" values="0 0 0 0 1  0 0 0 0 0.22  0 0 0 0 0.16  2.6 0 0 0 -1.15"/>
+    <feGaussianBlur stdDeviation="6"/>
+  </filter>
+  <linearGradient id="tglossEdge" x1="0" y1="100" x2="0" y2="924" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#fff" stop-opacity="0.34"/>
+    <stop offset="0.28" stop-color="#fff" stop-opacity="0.06"/>
+    <stop offset="0.75" stop-color="#fff" stop-opacity="0.02"/>
+    <stop offset="1" stop-color="#ff6a4a" stop-opacity="0.16"/>
+  </linearGradient>
+  <linearGradient id="tBg" x1="0" y1="100" x2="0" y2="924" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#1a0b08"/><stop offset="1" stop-color="#0b0605"/>
+  </linearGradient>
+  <linearGradient id="tSky" x1="0" y1="330" x2="0" y2="570.64" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#160806"/><stop offset=".55" stop-color="#4a120b"/><stop offset="1" stop-color="#b8391a"/>
+  </linearGradient>
+  <radialGradient id="tSun" cx="512" cy="570.64" r="175" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#fff0de"/><stop offset=".35" stop-color="#ffc48e"/><stop offset=".72" stop-color="#ff7a36"/><stop offset=".97" stop-color="#e0491e"/><stop offset="1" stop-color="#e0491e" stop-opacity="0"/>
+  </radialGradient>
+  <linearGradient id="tSea" x1="0" y1="570.64" x2="0" y2="706" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#3b100a"/><stop offset="1" stop-color="#140806"/>
+  </linearGradient>
+  <linearGradient id="tRing" x1="236" y1="706" x2="788" y2="330" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#d23a1c"/><stop offset=".55" stop-color="#ff5b2e"/><stop offset="1" stop-color="#ffb47c"/>
+  </linearGradient>
+  <clipPath id="tIn"><path d="M316,330H708A80,80 0 0 1 788,410V626A80,80 0 0 1 708,706H316A80,80 0 0 1 236,626V410A80,80 0 0 1 316,330Z"/></clipPath>
+  <clipPath id="tAbove"><rect x="0" y="0" width="1024" height="570.64"/></clipPath></defs>
+<g filter="url(#tshadow)"><path d="M383.41,100L640.59,100C722.19,100 763,103.98 799.79,112.14C854,129.79 894.21,170 911.86,224.21C920.02,261 924,301.81 924,383.41L924,640.59C924,722.19 920.02,763 911.86,799.79C894.21,854 854,894.21 799.79,911.86C763,920.02 722.19,924 640.59,924L383.41,924C301.81,924 261,920.02 224.21,911.86C170,894.21 129.79,854 112.14,799.79C103.98,763 100,722.19 100,640.59L100,383.41C100,301.81 103.98,261 112.14,224.21C129.79,170 170,129.79 224.21,112.14C261,103.98 301.81,100 383.41,100Z" fill="#060304"/></g>
+<g clip-path="url(#tclip)">
+  <rect x="100" y="100" width="824" height="824" fill="url(#tBg)"/>
+  <path d="M316,330H708A80,80 0 0 1 788,410V626A80,80 0 0 1 708,706H316A80,80 0 0 1 236,626V410A80,80 0 0 1 316,330Z" fill="none" stroke="#c8321a" stroke-width="138.24" filter="url(#tb24)" opacity=".45"/>
+  <path d="M316,330H708A80,80 0 0 1 788,410V626A80,80 0 0 1 708,706H316A80,80 0 0 1 236,626V410A80,80 0 0 1 316,330Z" fill="url(#tSky)"/>
+  <g clip-path="url(#tIn)">
+    <circle cx="512" cy="570.64" r="245" fill="#ff5b2e" filter="url(#tb40)" opacity=".4" clip-path="url(#tAbove)"/>
+    <circle cx="512" cy="570.64" r="175" fill="url(#tSun)" clip-path="url(#tAbove)"/>
+    <rect x="236" y="570.64" width="552" height="135.36" fill="url(#tSea)"/>
+    
+  </g>
+  <path d="M316,330H708A80,80 0 0 1 788,410V626A80,80 0 0 1 708,706H316A80,80 0 0 1 236,626V410A80,80 0 0 1 316,330Z" fill="none" stroke="#ff5b2e" stroke-width="129.6" filter="url(#tb14)" opacity=".45"/>
+  <path d="M316,330H708A80,80 0 0 1 788,410V626A80,80 0 0 1 708,706H316A80,80 0 0 1 236,626V410A80,80 0 0 1 316,330Z" fill="none" stroke="url(#tRing)" stroke-width="86.4"/>
+  <path d="M316,330H708A80,80 0 0 1 788,410V626A80,80 0 0 1 708,706H316A80,80 0 0 1 236,626V410A80,80 0 0 1 316,330Z" fill="none" stroke="#ffd2a8" stroke-width="47.52" pathLength="1000" stroke-dasharray="150 2000" stroke-dashoffset="-200" stroke-linecap="round" opacity=".9"/>
+  <path d="M383.41,100L640.59,100C722.19,100 763,103.98 799.79,112.14C854,129.79 894.21,170 911.86,224.21C920.02,261 924,301.81 924,383.41L924,640.59C924,722.19 920.02,763 911.86,799.79C894.21,854 854,894.21 799.79,911.86C763,920.02 722.19,924 640.59,924L383.41,924C301.81,924 261,920.02 224.21,911.86C170,894.21 129.79,854 112.14,799.79C103.98,763 100,722.19 100,640.59L100,383.41C100,301.81 103.98,261 112.14,224.21C129.79,170 170,129.79 224.21,112.14C261,103.98 301.81,100 383.41,100Z" fill="none" stroke="url(#tglossEdge)" stroke-width="5"/>
+</g>
+</svg>

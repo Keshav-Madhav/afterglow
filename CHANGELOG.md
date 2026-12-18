@@ -6,9 +6,11 @@ Each release's section is its notes on GitHub and in the update itself (`tools/r
 
 - **Full Screen.** The song on one display and nothing else: its cover as the desktop draws it, big lyrics, the light
   round the edge, and three pieces of macOS glass along the bottom (the song, its playback, the lyrics' style). Full
-  Screen in the panel (⌃⌘F while it's open) opens it on the display with the pointer; Esc or F leaves. The glass and the
-  pointer go after 2.5 s of stillness and come back with the mouse. Space plays or pauses, ← and → skip, L turns the
-  lyrics on or off. Drag the progress line to move through the song, where the player lets it.
+  Screen in the panel opens it on the display with the pointer (or brings it to the front), also while Afterglow is
+  switched off; Esc or F leaves. The glass and the pointer go after 2.5 s of stillness and come back with the mouse;
+  they stay while VoiceOver is on or a control has the keyboard's focus. Space plays or pauses, ← and → skip, L turns
+  the lyrics on or off, and the first time a hint says so. Drag the progress line to move through the song, where the
+  player lets it; with VoiceOver, adjust it by 10 s. A light cover is darkened behind the lyrics so they read.
 - While it's up, the desktop under it rests and Tidewall is told that screen is covered; the display stays awake while
   music plays. It shows the cover even with Cover as wallpaper off, and keeps it up while paused.
 - Tidewall can open it too: the add-on action `fullscreen`, listed in the manifest's new `actions`.
