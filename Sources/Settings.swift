@@ -134,39 +134,41 @@ final class Settings: ObservableObject {
 struct Field {
     enum Kind: Equatable { case toggle, choice([String]), slider(ClosedRange<Double>), color, displays }
     let key: String, label: String, kind: Kind
+    var help: String? = nil
 }
 
 extension Settings {
     /// Every setting Tidewall can see and change, in the panel's order. (enabled is the panel's main switch.)
     static let fields: [Field] = [
-        Field(key: "enabled", label: "Afterglow", kind: .toggle),
-        Field(key: "showCover", label: "Cover as wallpaper", kind: .toggle),
-        Field(key: "onlineCovers", label: "Sharp covers from Apple", kind: .toggle),
+        Field(key: "enabled", label: "Afterglow", kind: .toggle, help: "The cover, lyrics and light, whenever music plays. Off: nothing is drawn."),
+        Field(key: "showCover", label: "Cover as wallpaper", kind: .toggle, help: "The cover of what’s playing fills your desktop."),
+        Field(key: "onlineCovers", label: "Sharp covers from Apple", kind: .toggle, help: "Looks up each song’s cover by its title and artist at Apple. Off: nothing leaves this Mac."),
         Field(key: "brightness", label: "Brightness", kind: .slider(0.2...1)),
-        Field(key: "showTitle", label: "Song name", kind: .toggle),
-        Field(key: "keepCover", label: "Keep cover when music stops", kind: .toggle),
-        Field(key: "lockScreen", label: "Player on lock screen", kind: .toggle),
-        Field(key: "lyrics", label: "Lyrics", kind: .toggle),
-        Field(key: "lyricsStyle", label: "Style", kind: .choice(LyricsStyle.allCases.map(\.rawValue))),
-        Field(key: "lyricsSize", label: "Text size", kind: .slider(0.6...1.5)),
-        Field(key: "lyricsWeight", label: "Lettering", kind: .choice(LyricsWeight.allCases.map(\.rawValue))),
-        Field(key: "lyricsMotion", label: "Word motion", kind: .choice(LyricsMotion.allCases.map(\.rawValue))),
-        Field(key: "lyricsSpeed", label: "Word speed", kind: .slider(-1...1)),
-        Field(key: "lyricsLead", label: "Timing", kind: .slider(-1...1)),
-        Field(key: "motion", label: "Motion", kind: .choice(Motion.allCases.map(\.rawValue))),
-        Field(key: "travel", label: "Travel", kind: .slider(0...1)),
+        Field(key: "showTitle", label: "Song name", kind: .toggle, help: "The title and artist, on the cover."),
+        Field(key: "keepCover", label: "Keep cover when music stops", kind: .toggle, help: "Off: your own wallpaper is back a few seconds after the music stops."),
+        Field(key: "lockScreen", label: "Player on lock screen", kind: .toggle, help: "While your Mac is locked: the cover, lyrics, a clock and a small player."),
+        Field(key: "lyrics", label: "Lyrics", kind: .toggle, help: "Looks up each song’s lyrics at lrclib.net by its title, artist, album and length."),
+        Field(key: "lyricsStyle", label: "Style", kind: .choice(LyricsStyle.allCases.map(\.rawValue)), help: "Shuffle gives each song a style of its own, the same every time."),
+        Field(key: "lyricsSize", label: "Text size", kind: .slider(0.6...1.5), help: "Makes the lyrics larger or smaller in every style."),
+        Field(key: "lyricsWeight", label: "Lettering", kind: .choice(LyricsWeight.allCases.map(\.rawValue)), help: "How heavy the words are. Bold is each style as designed."),
+        Field(key: "lyricsMotion", label: "Word motion", kind: .choice(LyricsMotion.allCases.map(\.rawValue)), help: "How much the words move as they arrive. Lively is each style as designed; Still lets them simply fade in."),
+        Field(key: "lyricsSpeed", label: "Word speed", kind: .slider(-1...1), help: "How quickly the words of a line follow each other. The start of each line stays where it is."),
+        Field(key: "lyricsLead", label: "Timing", kind: .slider(-1...1), help: "Moves all lyrics earlier or later."),
+        Field(key: "motion", label: "Light", kind: .choice(Motion.allCases.map(\.rawValue)), help: "Music follows the beat. Flow moves at its own pace, without listening. Still is a steady glow."),
+        Field(key: "travel", label: "Travel", kind: .slider(0...1), help: "Left: an even glow all round. Right: one patch of light going round."),
         Field(key: "thickness", label: "Thickness", kind: .slider(4...60)),
         Field(key: "glow", label: "Glow", kind: .slider(0...1)),
-        Field(key: "reactivity", label: "Beat strength", kind: .slider(0...1)),
-        Field(key: "ownColors", label: "Colours", kind: .toggle),
+        Field(key: "reactivity", label: "Beat strength", kind: .slider(0...1), help: "How much the light swells on the beat."),
+        Field(key: "ownColors", label: "Colours", kind: .toggle, help: "The cover’s own colours, or two of yours."),
         Field(key: "colorA", label: "First colour", kind: .color),
         Field(key: "colorB", label: "Second colour", kind: .color),
-        Field(key: "aboveWindows", label: "Above windows", kind: .toggle),
-        Field(key: "keepAwake", label: "Keep screen awake while playing", kind: .toggle),
-        Field(key: "hiddenDisplays", label: "Displays", kind: .displays),
+        Field(key: "aboveWindows", label: "Above windows", kind: .toggle, help: "The light runs round the screen edge over your windows. Off: behind them, on the desktop."),
+        Field(key: "keepAwake", label: "Keep screen awake while playing", kind: .toggle, help: "Your display doesn’t dim or sleep while music plays."),
+        Field(key: "hiddenDisplays", label: "Displays", kind: .displays, help: "Afterglow draws only on the displays switched on here."),
     ]
     static func field(_ key: String) -> Field { fields.first { $0.key == key }! }
     static func label(_ key: String) -> String { field(key).label }
+    static func help(_ key: String) -> String { field(key).help ?? "" }
     static func range(_ key: String) -> ClosedRange<Double> {
         if case .slider(let r) = field(key).kind { return r }
         return 0...1

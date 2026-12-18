@@ -25,6 +25,8 @@ import SwiftUI
 /// and lettering of `-lyricsStyle`, `-lyricsSize`, `-lyricsWeight` and `-lyricsMotion` (nothing is saved).
 /// `Afterglow --check addon` is a pretend Tidewall: it starts a test copy (`-addonID testglow`, switched off, settings
 /// of its own), sends it hello, set and action, and reads its state back. Nothing is drawn; its icon shows for moments.
+/// `Afterglow --check shots <folder>` draws the panel off screen in its states (playing or not, with Tidewall or alone,
+/// each fold open, light and dark) to PNGs and an index.html beside them.
 /// `Afterglow --check move` moves made-up settings between two scratch domains as 1.1 moves them from local.afterglow.
 /// The offline checks keep their settings in a scratch domain (`app.afterglow.check`), never in yours.
 enum Check {
@@ -51,7 +53,8 @@ enum Check {
             case "lettering": lettering(Array(args.dropFirst(2)))
             case "move": return move()
             case "addon": return try addon()
-            default: print("render | film | panel | buttons | settings | beats | song | notch | align | clicks | words | position | songs | lock | cover | sound | lettering | move | addon"); return 2
+            case "shots": try shots(args.count > 2 ? args[2] : "shots")
+            default: print("render | film | panel | buttons | settings | beats | song | notch | align | clicks | words | position | songs | lock | cover | sound | lettering | move | addon | shots"); return 2
             }
             return 0
         } catch { print("failed: \(error)"); return 1 }
@@ -160,9 +163,10 @@ enum Check {
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
         let r = try Renderer(shaderSource: App.shaderSource())
-        let scene = Scene(loader: ArtworkLoader(renderer: r)), watch = AudioWatch(scene.audio)
+        let scene = Scene(loader: ArtworkLoader(renderer: r)), watch = AudioWatch(scene.audio), neighbour = Neighbour()
         watch.watch(true)
-        let w = NSWindow(contentViewController: NSHostingController(rootView: Panel(scene: scene, audio: watch)))
+        neighbour.look()
+        let w = NSWindow(contentViewController: NSHostingController(rootView: Panel(scene: scene, audio: watch, neighbour: neighbour)))
         w.setFrameOrigin(NSPoint(x: 200, y: 100))
         w.orderBack(nil)
         print("window \(w.windowNumber)")
@@ -698,5 +702,93 @@ enum Check {
         let edge = Dropdown.frame(size: size, under: NSRect(x: 1490, y: 949, width: 22, height: 33), in: area)
         say(under.midX == 1215 && under.maxY == 943 && edge.maxX == 1506, "the panel drops centred under the anchor, and stays on screen")
         return fails == 0 ? 0 : 1
+    }
+
+    /// Draws its controls as the panel's own key window does, without taking the keyboard from anyone.
+    private final class ShotWindow: NSWindow {
+        override var isKeyWindow: Bool { true }
+        override var isMainWindow: Bool { true }
+    }
+    /// ...and as if Afterglow were the app in front (it's the panel's look while you use it), still without being it.
+    private final class ShotApp: NSApplication {
+        override var isActive: Bool { true }
+    }
+
+    /// The panel, drawn off screen (a window far outside every display) in each state, for looking at.
+    private static func shots(_ dir: String) throws {
+        let app = ShotApp.shared
+        app.setActivationPolicy(.accessory)
+        try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        let r = try Renderer(shaderSource: App.shaderSource()), s = Settings.shared
+        let idle = Scene(loader: ArtworkLoader(renderer: r)), playing = Scene(loader: ArtworkLoader(renderer: r))
+        idle.audio.simulated = true
+        playing.audio.simulated = true
+        let song = Track(title: "Low Sun", artist: "Harbour Lights", album: "Tides", artKey: "made", playing: true)
+        playing.update(song, art: MadeCover.make(for: song, side: 1400))
+        let until = Date().addingTimeInterval(8)
+        while playing.thumbnail == nil && Date() < until { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+        let screens = { [(key: "A", name: "Built-in Retina Display"), (key: "B", name: "Studio Display")] }
+        struct Shot { let name, note: String; let playing: Bool; let tidewall: Neighbour.Presence; let fold: Panel.Fold?; var silent = false, off = false }
+        let shots = [
+            Shot(name: "playing", note: "Playing, Afterglow on its own (no Tidewall): the quiet Tidewall line at the foot", playing: true, tidewall: .absent, fold: nil),
+            Shot(name: "idle", note: "Nothing playing", playing: false, tidewall: .absent, fold: nil),
+            Shot(name: "governed", note: "Opened from Tidewall’s menu (Tidewall runs and carries Afterglow): Open in Tidewall", playing: true, tidewall: .running, fold: nil),
+            Shot(name: "cover", note: "Cover unfolded", playing: true, tidewall: .installed, fold: .cover),
+            Shot(name: "lyrics", note: "Lyrics unfolded", playing: true, tidewall: .running, fold: .lyrics),
+            Shot(name: "light", note: "Light unfolded, own colours", playing: true, tidewall: .absent, fold: .light),
+            Shot(name: "more", note: "More unfolded, two displays", playing: false, tidewall: .running, fold: .more),
+            Shot(name: "silent", note: "Playing without the sound permission", playing: true, tidewall: .absent, fold: nil, silent: true),
+            Shot(name: "off", note: "Switched off", playing: false, tidewall: .absent, fold: nil, off: true),
+        ]
+        var html = "<!doctype html><meta charset=utf-8><title>Afterglow panel</title><style>body{font:13px -apple-system;margin:24px;background:#d9d6d2}"
+            + "h1{font-size:18px}section{display:inline-block;vertical-align:top;margin:0 18px 26px 0}p{max-width:300px;margin:4px 0 8px;color:#333}"
+            + ".pair{display:flex;gap:14px}.light{background:linear-gradient(135deg,#9fb6d6,#e7c9b3);padding:14px;border-radius:10px}"
+            + ".dark{background:linear-gradient(135deg,#1d2433,#3c2a3a);padding:14px;border-radius:10px}img{width:300px;display:block}</style>"
+            + "<h1>Afterglow’s panel, drawn off screen</h1><p style='max-width:760px'>Drawn by <code>Afterglow --check shots</code> in a window outside every display. "
+            + "Off screen AppKit draws its controls in their inactive look: switches, sliders and the segmented control are grey here where the open panel "
+            + "shows them in the accent colour. A switch is on when its knob is on the right. The backdrops stand in for a desktop.</p>"
+        for shot in shots {
+            s.enabled = !shot.off
+            s.ownColors = shot.fold == .light
+            html += "<section><b>\(shot.name)</b><p>\(shot.note)</p><div class=pair>"
+            for dark in [false, true] {
+                let neighbour = Neighbour(), watch = AudioWatch(idle.audio)
+                neighbour.pretend = shot.tidewall
+                neighbour.look()
+                watch.pretend = shot.silent ? .silent : .hearing
+                watch.watch(true)
+                let panel = Panel(scene: shot.playing ? playing : idle, audio: watch, neighbour: neighbour, unfolded: shot.fold, screens: screens)
+                let host = NSHostingView(rootView: panel.fixedSize())
+                let size = host.fittingSize
+                let back = NSVisualEffectView(frame: NSRect(origin: .zero, size: size))
+                back.material = .popover
+                back.state = .active
+                back.wantsLayer = true
+                back.layer?.cornerRadius = 14
+                back.layer?.cornerCurve = .continuous
+                back.layer?.masksToBounds = true
+                host.frame = back.bounds
+                back.addSubview(host)
+                let w = ShotWindow(contentRect: NSRect(x: -20000, y: -20000, width: size.width, height: size.height), styleMask: .borderless, backing: .buffered, defer: false)
+                w.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+                w.isOpaque = false
+                w.backgroundColor = .clear
+                w.contentView = back
+                w.orderBack(nil)
+                RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+                let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * 2), pixelsHigh: Int(size.height * 2), bitsPerSample: 8,
+                                           samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+                rep.size = size
+                back.cacheDisplay(in: back.bounds, to: rep)
+                w.orderOut(nil)
+                watch.watch(false)
+                let file = "\(shot.name)-\(dark ? "dark" : "light").png"
+                try rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: dir).appendingPathComponent(file))
+                html += "<div class=\(dark ? "dark" : "light")><img src=\"\(file)\" alt=\"\(shot.note), \(dark ? "dark" : "light")\"></div>"
+                print("drew", file, "\(Int(size.width))×\(Int(size.height))")
+            }
+            html += "</div></section>"
+        }
+        try html.write(toFile: (dir as NSString).appendingPathComponent("index.html"), atomically: true, encoding: .utf8)
     }
 }

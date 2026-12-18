@@ -38,9 +38,12 @@ final class App: NSObject, NSApplicationDelegate {
         item.button?.action = #selector(togglePanel)
         item.button?.sendAction(on: [.leftMouseDown, .rightMouseDown])
         item.isVisible = true                           // (macOS remembers it hidden, from a run that Tidewall governed)
-        let watch = AudioWatch(scene.audio)
-        dropdown = Dropdown(Panel(scene: scene, audio: watch))
-        dropdown.onShow = { watch.watch($0) }
+        let watch = AudioWatch(scene.audio), neighbour = Neighbour()
+        dropdown = Dropdown(Panel(scene: scene, audio: watch, neighbour: neighbour))
+        dropdown.onShow = { open in
+            watch.watch(open)
+            if open { neighbour.look() }
+        }
 
         nowPlaying = NowPlaying(library: Bundle.main.privateFrameworksPath! + "/libnowplaying.dylib")
         nowPlaying.onChange = { [weak self] track, art in self?.scene.update(track, art: art) }

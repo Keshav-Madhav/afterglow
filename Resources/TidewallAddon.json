@@ -39,7 +39,7 @@
         "format": { "decimals": 1, "unit": " s", "mid": 0, "near": 0.03, "midText": "normal", "less": "later", "more": "earlier" }, "dependsOn": ["showCover", "lyrics"] }
     ] },
     { "title": "Light", "items": [
-      { "key": "motion", "type": "choice", "label": "Motion", "help": "Music follows the beat. Flow moves at its own pace, without listening. Still is a steady glow.", "options": ["Music", "Flow", "Still"], "default": "Music" },
+      { "key": "motion", "type": "choice", "label": "Light", "help": "Music follows the beat. Flow moves at its own pace, without listening. Still is a steady glow.", "options": ["Music", "Flow", "Still"], "default": "Music" },
       { "key": "travel", "type": "slider", "label": "Travel", "help": "Left: an even glow all round. Right: one patch of light going round.", "min": 0, "max": 1, "step": 0.01, "default": 0.5,
         "ends": ["Even glow", "One patch"], "dependsOn": { "key": "motion", "not": "Still" } },
       { "key": "thickness", "type": "slider", "label": "Thickness", "min": 4, "max": 60, "step": 1, "default": 26, "format": { "unit": " pt" } },
@@ -51,7 +51,7 @@
       { "key": "colorB", "type": "color", "label": "Second colour", "default": "#2439ff", "dependsOn": "ownColors" },
       { "key": "aboveWindows", "type": "toggle", "label": "Above windows", "help": "The light runs round the screen edge over your windows. Off: behind them, on the desktop.", "default": false }
     ] },
-    { "title": "General", "items": [
+    { "title": "More", "items": [
       { "key": "keepAwake", "type": "toggle", "label": "Keep screen awake while playing", "help": "Your display doesn’t dim or sleep while music plays.", "default": false }
     ] },
     { "title": "Displays", "items": [

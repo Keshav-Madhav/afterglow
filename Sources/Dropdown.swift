@@ -8,7 +8,7 @@ final class Dropdown {
     private weak var button: NSStatusBarButton?
     private var anchor = NSRect.zero                    // what it hangs from: the icon, or Tidewall's menu-bar button
     private var monitors: [Any] = [], closedAt = 0.0
-    private var size = CGSize(width: 290, height: 560)
+    private var size = CGSize(width: Panel.width, height: 420)
     private(set) var isOpen = false
     var onShow: ((Bool) -> Void)?                       // opened (true) or closed (false)
 
