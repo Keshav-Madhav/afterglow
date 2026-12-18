@@ -1,0 +1,428 @@
+import AppKit
+import Combine
+import IOKit.pwr_mgt
+import ImageIO
+import QuartzCore
+
+/// Everything that moves. One scene is shared by all displays.
+final class Scene: ObservableObject {
+    @Published private(set) var track = Track()
+    @Published private(set) var thumbnail: NSImage?
+    @Published private(set) var titleVisible = false
+    enum LockStage { case alone, touched, typing, typingLong }
+    @Published private(set) var lockStage = LockStage.alone
+    @Published private(set) var caption = Track()  // the song the cover on screen belongs to
+
+    let settings = Settings.shared
+    let audio = AudioTap()
+    let words = LyricsState()
+    private let lyricsFinder = LyricsFinder()
+    private var lyricsAsked = false, shade: Float = 0             // how far the middle of the cover is darkened for lyrics
+    var onWake: (() -> Void)?                      // something changed: drawing is needed again
+    var onHide: ((Bool) -> Void)?                  // the cover now hides the desktop completely, or no longer does
+    private(set) var hidesDesktop = false
+    var control: ((NowPlaying.Command) -> Void)?   // the playback buttons
+
+    private(set) var oldCover: Cover?, newCover: Cover?
+    private var mix: Float = 1
+    private var palette = Palette.resting, fromPalette = Palette.resting, toPalette = Palette.resting
+    private var paletteMix: Float = 1
+    private var coverAlpha: Float = 0, rimAlpha: Float = 0
+    private var time: Float = 40, head: Float = 0
+    private var light = Spring(5), arc = Spring(2.2), volume = Spring(6), band = Spring(3)
+    private var bass = Spring(11), swell = Spring(14), pace = Spring(2.2)
+    private var lastSound = -1e9
+    var pretendPosition: Double?                              // film mode
+    private var speaker: Float = 1, speakerRead = 0.0         // the Mac's own volume; 0 when muted
+    private var lightGoal: Float = 0                          // where the light is going: 1 while it should show
+    private var steadyAt = -1e9, restarting = false            // when a drawing last moved the clock at its own pace
+    private var last = 0.0
+    private var lastPlayed = -1e9
+    private var opening: Float = 0, openingWide: Float = 0      // lock screen: how far the password field is uncovered
+    private var typingSince: Double?
+    private var retries = 0, lastRetry = 0.0
+    private let loader: ArtworkLoader
+    var frames = 0                                 // drawn so far, for --trace
+    var gpu = Atomic(0.0)                          // seconds the GPU spent drawing, for --trace
+    private let work = DispatchQueue(label: "afterglow.artwork", qos: .userInitiated)
+    var locked = false
+    /// Long enough to bridge the gap between two songs. On the lock screen the player stays longer, so play can be pressed again.
+    var holdAfterPause: Double { locked ? 120 : 6 }
+
+    init(loader: ArtworkLoader) {
+        self.loader = loader
+        words.clock = { [weak self] in self?.songPosition ?? -1 }
+        // A drawing that has settled still hears about the volume: unmuting brings the light back. With nothing playing
+        // no light can come, so a volume key wakes nothing.
+        SystemVolume.watch { [weak self] in
+            guard let self else { return }
+            speakerRead = 0
+            if track.playing { changed() }
+        }
+    }
+
+    // MARK: input
+
+    func update(_ t: Track, art: Data?) {
+        if let art { received = (t.artKey, art) }
+        let before = track
+        defer { followPosition(from: before) }
+        defer { syncAudio(); syncAwake(); changed() }
+        if track.playing && !t.playing { lastPlayed = CACurrentMediaTime() }
+
+        // When a player stops, the system often falls back to some other paused app (an old browser
+        // tab, say). That is not what was playing, so it must not rename the song on screen.
+        guard t.playing || track.title.isEmpty || t.name == track.name else { track.playing = false; return }
+        let newSong = t.name != track.name
+        if newSong { titleVisible = false }                            // until its own cover is up
+        track = t
+
+        if newSong {
+            (fromPlayer, fromApple, searching, searched, since) = (nil, nil, false, false, CACurrentMediaTime())
+            words.clear()
+            lyricsAsked = false
+            // Artwork usually follows within a second. If none comes from anywhere, the old cover has to go.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [self] in
+                guard track.name == t.name, fromPlayer == nil, fromApple == nil else { return }
+                hasArt = false
+                thumbnail = nil
+                self.changed()
+            }
+        }
+        // Browsers may drop a cover again a moment after showing it. Once seen, it stays for that song.
+        if !t.artKey.isEmpty, received.key == t.artKey, fromPlayer?.key != t.artKey {
+            fromPlayer = Picture(key: t.artKey, data: received.data, pixels: CoverFinder.pixels(received.data))
+        }
+        lookUp()
+        choose()
+    }
+
+    private struct Picture { let key: String, data: Data, pixels: Int }
+    private let finder = CoverFinder()
+    private var job: DispatchWorkItem?
+    private var fromPlayer: Picture?, fromApple: Picture?, searching = false, searched = false, since = 0.0
+    private var received: (key: String, data: Data) = ("", Data())
+    private var coverKey = "", coverName = "", loading = ""
+    private var hasArt = false
+
+    /// It was at `at` seconds at the unix time `when`.
+    private var anchor = (at: 0.0, when: 0.0), reported = (at: -1.0, when: -1.0)
+    var position: Double { anchor.at + (track.playing ? max(0, Date().timeIntervalSince1970 - anchor.when) * (track.rate > 0 ? track.rate : 1) : 0) }
+
+    /// Players report where they are only now and then, and not always at the right moment: after a change of song the
+    /// old song's position can linger, and a pause or a resume may come with no report at all.
+    private func followPosition(from before: Track) {
+        let now = Date().timeIntervalSince1970, fresh = track.at != reported.at || track.when != reported.when
+        if track.name != before.name {
+            let started = before.title.isEmpty || track.when > now - 2             // at launch, an old report is all there is
+            anchor = started && track.when > 0 ? (track.at, track.when) : (0, now)
+        } else if fresh, track.when > 0 {
+            anchor = (track.at, track.when)
+        } else if track.playing != before.playing {
+            let at = before.playing ? anchor.at + max(0, now - anchor.when) * (track.rate > 0 ? track.rate : 1) : anchor.at
+            anchor = (at, now)
+        }
+        reported = (track.at, track.when)
+    }
+
+    /// Where the song is for the lyrics. They start a little early: a word needs a moment to appear, and to be read.
+    private var songPosition: Double { (pretendPosition ?? position + track.reportsLate) + Scene.lead + settings.lyricsLead }
+    static let lead = 0.13
+
+    private func lookUpLyrics() {
+        guard settings.lyrics, settings.showCover, track.playing, !audio.simulated, !lyricsAsked, CoverFinder.isSong(track, cover: fromPlayer?.data) else { return }
+        lyricsAsked = true
+        let name = track.name
+        lyricsFinder.find(track) { [self] found in
+            if track.name == name { words.song = name; words.pace(settings.lyricsSpeed); words.show(found); self.changed() }
+        }
+    }
+
+    /// Asks Apple for the original cover of the current song, when that is allowed.
+    func lookUp() {
+        lookUpLyrics()
+        guard settings.onlineCovers, track.playing, !audio.simulated, !searched, CoverFinder.isSong(track, cover: fromPlayer?.data) else { return }
+        let name = track.name
+        (searching, searched) = (true, true)
+        finder.find(track) { [self] found in
+            guard track.name == name else { return }
+            searching = false
+            if let found { fromApple = Picture(key: found.url.absoluteString, data: found.data, pixels: CoverFinder.pixels(found.data)) }
+            choose()
+        }
+    }
+
+    /// The player's own cover decides which picture it is; Apple's is used when it is the same one but
+    /// sharper, when the player sent nothing, or when what it sent is too small to judge by.
+    private func choose() {
+        var pick = fromPlayer
+        if let a = fromApple {
+            if let p = fromPlayer {
+                let same = p.pixels >= 100 && CoverFinder.alike(p.data, a.data)
+                if a.pixels > p.pixels, same || p.pixels < 250 { pick = a }
+            } else { pick = a }
+        }
+        guard let pick, pick.pixels > 8 else { return }
+        if pick.key == coverKey { (coverName, caption, hasArt) = (track.name, track, true); return }
+        // Give the sharp one a moment to arrive, so a song change is one change and not two.
+        if searching, pick.key == fromPlayer?.key {
+            let wait = 2.0 - (CACurrentMediaTime() - since)
+            if wait > 0 { DispatchQueue.main.asyncAfter(deadline: .now() + wait + 0.02) { [self] in choose() }; return }
+        }
+        load(pick)
+    }
+
+    private func load(_ p: Picture) {
+        guard p.key != loading else { return }
+        loading = p.key
+        let name = track.name
+        job?.cancel()                                  // songs skipped past are not worth the work
+        let item = DispatchWorkItem { [self] in
+            let result = loader.load(p.data)
+            let icon = CoverFinder.small(p.data, 160).map { NSImage(cgImage: $0, size: .zero) }
+            DispatchQueue.main.async { [self] in
+                guard loading == p.key else { return }
+                loading = ""
+                guard track.name == name else { return choose() }
+                guard let result else {                    // unreadable: never try that file again
+                    if fromApple?.key == p.key { fromApple = nil } else { fromPlayer = nil }
+                    return choose()
+                }
+                coverKey = p.key
+                coverName = name
+                caption = track
+                thumbnail = icon
+                show(result.cover, result.palette)
+                if p.pixels < 1100 { sharpen(p, result.palette) }
+            }
+        }
+        job = item
+        work.async(execute: item)
+    }
+
+    /// No large original: let this Mac's super-resolution redraw it, then swap it in.
+    private func sharpen(_ p: Picture, _ colours: Palette) {
+        refine.async { [self] in
+            guard DispatchQueue.main.sync(execute: { coverKey == p.key && !searching }), let small = CGImageSourceCreateWithData(p.data as CFData, nil).flatMap({ CGImageSourceCreateImageAtIndex($0, 0, nil) }),
+                  let big = Upscaler.enlarge(small), let result = loader.load(big) else { return }
+            DispatchQueue.main.async { [self] in if coverKey == p.key, loading.isEmpty { show(result.cover, colours); sharpened = p.key } }
+        }
+    }
+    private let refine = DispatchQueue(label: "afterglow.refine", qos: .utility)
+    private(set) var sharpened = ""
+
+    private func show(_ cover: Cover, _ p: Palette) {
+        oldCover = newCover
+        newCover = cover
+        mix = (oldCover == nil || coverAlpha < 0.02) ? 1 : 0
+        fromPalette = palette
+        toPalette = p
+        (words.accent, words.second) = LyricsColor.pick(p)
+        paletteMix = 0
+        hasArt = true
+        changed()
+    }
+
+    /// Something changed that may start a fade or the light. After a rest (nothing drawing, or only looking in now and
+    /// then) the scene's clock is up to 0.1 s behind, and the first step would take all of it at once: a cover or light
+    /// would show its first frame already part-way up. So what starts now starts from its beginning.
+    func changed() {
+        if CACurrentMediaTime() - steadyAt > 0.1 { restarting = true }
+        onWake?()
+    }
+
+    func syncAudio() {
+        if settings.enabled && settings.motion == .music && track.playing { audio.start() } else { audio.stop(); retries = 0 }
+    }
+
+    private var awake = IOPMAssertionID(0)
+    func syncAwake() {
+        let want = settings.enabled && settings.keepAwake && track.playing
+        if want, awake == 0 {
+            IOPMAssertionCreateWithName(kIOPMAssertionTypePreventUserIdleDisplaySleep as CFString, IOPMAssertionLevel(kIOPMAssertionLevelOn),
+                                        "Afterglow: music is playing" as CFString, &awake)
+        } else if !want, awake != 0 {
+            IOPMAssertionRelease(awake)
+            awake = 0
+        }
+    }
+
+    // MARK: time
+
+    var coverWanted: Bool {
+        guard settings.showCover, hasArt, newCover != nil else { return false }
+        return track.playing || settings.keepCover || CACurrentMediaTime() - lastPlayed < holdAfterPause
+    }
+
+    /// True when the picture is not changing at all and drawing can stop.
+    var isStill: Bool {
+        let settled = mix >= 1 && paletteMix >= 1 && coverAlpha == (coverWanted ? 1 : 0)
+        let empty = coverAlpha == 0 && light.value == 0 && !track.playing
+        // (lyrics move on the scene's clock: while they're sung it keeps going, even when the picture is still)
+        return settled && (empty || settings.motion == .still && light.value == lightGoal && !lyricsLive)
+    }
+    var coverGone: Bool { coverAlpha == 0 }
+    var lyricsLive: Bool { settings.lyrics && track.playing && words.lyrics != nil }
+    var lightGone: Bool { light.value == 0 }
+    var lightWanted: Bool { lightGoal > 0 }                    // on its way up, even before it shows
+    /// Nothing will change until something says so (a song, a setting, the volume): no light can come without a song,
+    /// and the cover is not on its way out after a pause.
+    var waiting: Bool { !isBusy && (settings.keepCover || !coverWanted) }
+    var isBusy: Bool { track.playing || light.value > 0 || mix < 1 || paletteMix < 1 || coverAlpha > 0 && coverAlpha < 1 }
+
+    private static let testSpeaker = UserDefaults.standard.object(forKey: "testSpeaker") == nil ? nil : Float(UserDefaults.standard.double(forKey: "testSpeaker"))
+    /// `looking`: a layer with nothing to draw, looking in only now and then.
+    func advance(to now: Double, looking: Bool = false) {
+        if !looking { steadyAt = now }
+        if restarting { restarting = false; last = max(last, now - 1.0 / 120) }
+        let dt = Float(min(0.1, max(0, now - last)))
+        guard dt > 0 else { return }
+        last = now
+        func ease(_ v: inout Float, _ goal: Float, _ seconds: Float) {
+            let step = dt / seconds
+            v = v < goal ? min(goal, v + step) : max(goal, v - step)
+        }
+        ease(&mix, 1, 1.6)
+        if mix >= 1, oldCover != nil { oldCover = nil }
+        ease(&paletteMix, 1, 1.6)
+        ease(&coverAlpha, coverWanted ? 1 : 0, 1.2)
+        // Fully up and staying up: nothing of the desktop shows. Cleared as soon as it is going to fade (when paused, at
+        // the start of the 6 s hold), so a wallpaper under it (Tidewall) has its page drawn again before any of it shows.
+        let hides = coverWanted && coverAlpha >= 1 && (track.playing || settings.keepCover)
+        if hides != hidesDesktop { hidesDesktop = hides; onHide?(hides) }
+        ease(&rimAlpha, 1, 1.0)
+        var stage = LockStage.alone
+        if locked {
+            if LockScreen.someoneTypes {
+                typingSince = typingSince ?? now
+                stage = now - typingSince! > 15 ? .typingLong : .typing
+            } else {
+                typingSince = nil
+                if LockScreen.someoneIsHere { stage = .touched }
+            }
+        }
+        if stage != lockStage { lockStage = stage }
+        ease(&opening, stage == .typing || stage == .typingLong ? 1 : 0, 0.15)
+        ease(&openingWide, stage == .typingLong ? 1 : 0, 0.5)
+        palette = Palette.mix(fromPalette, toPalette, smooth(paletteMix))
+        let visible = settings.showTitle && coverWanted && coverAlpha > 0.4 && coverName == track.name
+        if visible != titleVisible { titleVisible = visible }
+
+        let singing = settings.lyrics && coverWanted && coverName == track.name && track.playing
+        words.update(at: songPosition, active: singing)
+        ease(&shade, words.showing ? 1 : 0, 0.6)
+
+        // No music, no light. With music, everything below follows how loud and how full it is.
+        if now - speakerRead > 0.25, !audio.simulated {
+            speakerRead = now
+            // (for testing: -testSpeaker 1 stands in for the Mac's volume, so a muted Mac can be measured with its light)
+            speaker = Scene.testSpeaker ?? (SystemVolume.muted ? 0 : sqrt(SystemVolume.get() ?? 1))
+        }
+        var on = track.playing && speaker > 0.02
+        var v: Float = 0.45, b: Float = 0, full: Float = 0.3                // what it looks like when it can't hear
+        let react = Float(settings.reactivity)
+        if settings.motion == .music, track.playing {
+            if audio.state == .hearing {
+                let f = audio.frame(at: now)
+                (v, b, full) = (f.volume, f.bass * (0.3 + 1.1 * react), f.full)
+                if f.volume > 0.004 { lastSound = now }
+                on = on && now - lastSound < 1.5                        // a breath between notes is not silence
+                for beat in audio.takeBeats(at: now) { swell.push(beat.strength * (0.25 + 1.1 * react) * (0.2 + 0.8 * band.value) * speaker) }
+            } else {
+                // Permission given while running only counts for a new tap, so try again a few times.
+                if audio.state == .silent, retries < 8, now - lastRetry > 8 { retries += 1; lastRetry = now; audio.restart() }
+            }
+        } else if settings.motion == .still { (v, full) = (0.5, 0.5) }
+        v *= 0.5 + 0.5 * speaker
+
+        let still = settings.motion == .still
+        if on, light.value < 0.01 {                        // starts at the notch, small, and grows from there
+            head = 0
+            arc.jump(0.06)
+            (volume, band) = (Spring(6), Spring(3))
+        }
+        // The light starts from nothing at the moment it's called for (sound back after a silence, maybe noticed by a
+        // layer looking in only ten times a second), and every layer that will show it is told at once.
+        let rising = on && lightGoal == 0
+        lightGoal = on ? 1 : 0
+        light.step(lightGoal, rising ? 0 : dt)
+        if rising { changed() }
+        if !on, light.value < 0.004 { light.jump(0) }
+        if still, abs(light.value - (on ? 1 : 0)) < 0.004 { light.jump(on ? 1 : 0) }
+        volume.step(v, dt)
+        band.step(full, dt)
+        bass.step(b, dt)
+        swell.step(0, dt)
+        if swell.value > 1.6 { swell.jump(1.6) }
+        if still {
+            volume.jump(v); band.jump(full); arc.jump(1)
+            return
+        }
+        arc.step(on ? 0.24 + 0.42 * volume.value * (0.40 + 0.60 * band.value) : 0.06, dt)
+        time += dt * (track.playing ? 1 : 0.5)
+        // Anticlockwise: a lap takes about 9 seconds when it is quiet and under 4 when it is loud.
+        head -= dt * pace.step(0.09 + 0.10 * volume.value + 0.08 * band.value, dt) * (1 + 0.5 * swell.value)
+        head -= head.rounded(.down)
+    }
+
+    func uniforms(size: CGSize, scale: CGFloat, coverLayer: Bool, rimLayer: Bool, lock: Bool, notch: SIMD4<Float>) -> Uniforms {
+        var u = Uniforms()
+        let p = settings.ownColors ? settings.ownPalette : palette
+        u.colorA = SIMD4(p.a, 1)
+        u.colorB = SIMD4(p.b, 1)
+        u.notch = notch
+        u.size = SIMD2(Float(size.width), Float(size.height))
+        u.scale = Float(scale)
+        u.time = time
+        u.head = head
+        u.arc = min(1, max(0, arc.value))
+        u.light = min(1, max(0, light.value))
+        u.volume = max(0, volume.value)
+        u.travel = settings.motion == .still ? 0 : Float(settings.travel)
+        u.band = max(0, band.value)
+        u.bass = max(0, bass.value)
+        u.swell = max(0, swell.value)
+        u.coverAlpha = coverLayer ? smooth(coverAlpha) : 0
+        u.coverMix = mix
+        u.coverBrightness = Float(settings.brightness)
+        u.rimAlpha = rimLayer ? smooth(rimAlpha) : 0
+        u.thickness = Float(settings.thickness)
+        u.glow = Float(settings.glow)
+        u.titleShade = settings.showTitle || lock ? 1 : 0
+        u.lyricShade = coverLayer ? smooth(shade) : 0
+        u.opening = lock ? smooth(opening) : 0
+        u.openingWide = lock ? smooth(openingWide) : 0
+        return u
+    }
+
+    /// One line of internal state, for `-trace <file>`.
+    var snapshot: String {
+        String(format: "%.3f\t%@\t%@\t%d\t%d\t%.2f\t%.2f\t%.3f\t%.3f\t%.3f\t%d\t%@\t%d\t%d\t%@\t%@\t%.2f\t%.4f", CACurrentMediaTime(), track.title, String(coverName.prefix { $0 != "\n" }),
+               track.playing ? 1 : 0, titleVisible ? 1 : 0, coverAlpha, mix, band.value, volume.value, light.value, Int(head * 1000), "\(audio.state)", frames,
+               finder.requests, coverKey.hasPrefix("https") ? "apple \(fromApple?.pixels ?? 0)" : "player \(fromPlayer?.pixels ?? 0)\(sharpened == coverKey && !sharpened.isEmpty ? " sharpened" : "")",
+               words.lyrics == nil ? (lyricsAsked ? "lyrics none" : "lyrics not asked") : "lyrics \(words.showing ? "showing" : "waiting") card \(words.card) word \(words.word)", position, gpu.value)
+    }
+
+    private func smooth(_ x: Float) -> Float { x * x * (3 - 2 * x) }
+}
+
+/// A number several threads add to.
+final class Atomic<T>: @unchecked Sendable {
+    private var v: T, lock = NSLock()
+    init(_ v: T) { self.v = v }
+    var value: T { lock.lock(); defer { lock.unlock() }; return v }
+    func change(_ f: (inout T) -> Void) { lock.lock(); f(&v); lock.unlock() }
+}
+
+import SwiftUI
+enum LyricsColor {
+    /// The cover's two colours, brightest first, light enough to read on a dark picture.
+    static func pick(_ p: Palette) -> (Color, Color) {
+        let labs = [p.a, p.b].map(OK.lab).sorted { $0.x > $1.x }
+        func color(_ l: SIMD3<Float>, _ least: Float, _ grey: SIMD3<Float>) -> Color {
+            let v = hypot(l.y, l.z) < 0.03 ? grey : OK.light(l, lightness: max(least, l.x))          // black-and-white covers get warm light
+            return Color(.displayP3, red: Double(v.x), green: Double(v.y), blue: Double(v.z))
+        }
+        return (color(labs[0], 0.80, SIMD3(1, 0.86, 0.45)), color(labs[1], 0.66, SIMD3(0.66, 0.70, 0.78)))
+    }
+}

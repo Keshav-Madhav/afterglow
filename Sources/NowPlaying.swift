@@ -1,0 +1,109 @@
+import Foundation
+
+struct Track: Equatable {
+    var title = "", artist = "", album = "", app = "", artKey = ""
+    var playing = false
+    var length = 0                                  // seconds, 0 when unknown
+    var at = 0.0, when = 0.0, rate = 1.0             // it was at `at` seconds at the unix time `when`
+    /// Browsers say where they are a little late, always by the same amount. Measured with clicks (`--check clicks`):
+    /// Zen 0.525 s, Chrome 0.307 s, a native player 0.006 s. Others of the same family are taken to be alike.
+    var reportsLate: Double {
+        let a = app.lowercased()
+        if ["zen-browser", "mozilla", "waterfox", "librewolf", "floorp"].contains(where: a.contains) { return 0.525 }
+        if ["google.chrome", "chromium", "brave", "edgemac", "thebrowser", "vivaldi", "operasoftware", "youtube-music"].contains(where: a.contains) { return 0.307 }
+        return 0
+    }
+    var name: String { title + "\n" + artist }
+}
+
+/// Runs the small helper in Helper/nowplaying.m and reads its lines.
+final class NowPlaying {
+    var onChange: ((Track, Data?) -> Void)?        // artwork is passed only when it is new
+    private let library: String
+    private var process: Process?
+    private var leash: Pipe?                        // closing this ends the helper
+    private var pending = Data()
+    private var stopped = false
+    private var failures = 0
+
+    private static let script = """
+    require DynaLoader; my $h = DynaLoader::dl_load_file($ARGV[0], 0) or die DynaLoader::dl_error(); \
+    my $s = DynaLoader::dl_find_symbol($h, 'nowplaying_run') or die; \
+    DynaLoader::dl_install_xsub('main::run', $s); run();
+    """
+
+    init(library: String) { self.library = library }
+
+    func start() {
+        stopped = false
+        guard process == nil else { return }
+        let p = Process(), out = Pipe(), hold = Pipe()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/perl")
+        p.arguments = ["-e", NowPlaying.script, library]
+        p.environment = [:]
+        p.standardInput = hold
+        p.standardOutput = out
+        p.standardError = FileHandle.nullDevice
+        pending = Data()
+        out.fileHandleForReading.readabilityHandler = { [weak self] h in
+            let d = h.availableData
+            if d.isEmpty { h.readabilityHandler = nil; return }
+            DispatchQueue.main.async { self?.take(d) }
+        }
+        p.terminationHandler = { [weak self] _ in DispatchQueue.main.async { self?.ended() } }
+        do { try p.run() } catch { ended(); return }
+        process = p
+        leash = hold
+    }
+
+    func stop() {
+        stopped = true
+        try? leash?.fileHandleForWriting.close()
+        process?.terminate()
+        process = nil
+    }
+
+    enum Command { case playPause, next, back, skip(Int) }
+    func send(_ c: Command) {
+        let line: String
+        switch c {
+        case .playPause: line = "play"
+        case .next: line = "next"
+        case .back: line = "back"
+        case .skip(let s): line = "skip \(s)"
+        }
+        guard process?.isRunning == true else { return }
+        try? leash?.fileHandleForWriting.write(contentsOf: Data((line + "\n").utf8))
+    }
+
+    private func ended() {
+        process = nil
+        guard !stopped else { return }
+        failures += 1
+        DispatchQueue.main.asyncAfter(deadline: .now() + min(60, pow(2, Double(failures)))) { [weak self] in
+            guard let self, !self.stopped, self.process == nil else { return }
+            self.start()
+        }
+    }
+
+    private struct Line: Decodable {
+        var title, artist, album, app, artKey: String?
+        var playing: Bool?
+        var length: Int?
+        var at, when, rate: Double?
+        var art: Data?
+    }
+
+    private func take(_ data: Data) {
+        pending.append(data)
+        while let end = pending.firstIndex(of: 10) {
+            let line = pending[pending.startIndex..<end]
+            pending = Data(pending[pending.index(after: end)...])
+            guard let l = try? JSONDecoder().decode(Line.self, from: Data(line)) else { continue }
+            failures = 0
+            onChange?(Track(title: l.title ?? "", artist: l.artist ?? "", album: l.album ?? "", app: l.app ?? "",
+                            artKey: l.artKey ?? "", playing: l.playing ?? false, length: l.length ?? 0,
+                            at: l.at ?? 0, when: l.when ?? 0, rate: l.rate ?? 1), l.art)
+        }
+    }
+}

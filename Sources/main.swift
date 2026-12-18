@@ -1,0 +1,107 @@
+import AppKit
+import Combine
+import SwiftUI
+
+final class App: NSObject, NSApplicationDelegate {
+    private(set) var scene: Scene!
+    private var renderer: Renderer!
+    private var nowPlaying: NowPlaying!
+    private(set) var displays: [DisplayWindows] = []
+    private let notice = CoverNotice()
+    private var shownOn: [UInt32] = []                  // the screens with a wallpaper window
+    private var lock: LockScreen!
+    private var item: NSStatusItem!
+    private var dropdown: Dropdown!
+    private var bag = Set<AnyCancellable>()
+
+    func applicationDidFinishLaunching(_ n: Notification) {
+        do { renderer = try Renderer(shaderSource: App.shaderSource()) } catch {
+            let a = NSAlert()
+            a.messageText = "Afterglow can't start"
+            a.informativeText = "\(error)"
+            a.runModal()
+            return NSApp.terminate(nil)
+        }
+        scene = Scene(loader: ArtworkLoader(renderer: renderer))
+        lock = LockScreen(scene: scene, renderer: renderer)
+        scene.onHide = { [weak self] hides in guard let self else { return }; self.notice.set(hides && Settings.shared.enabled ? self.shownOn : []) }
+        scene.onWake = { [weak self] in
+            self?.displays.forEach { $0.views.forEach { $0.wake() } }
+            self?.lock.refresh()
+        }
+        scene.control = { [weak self] in self?.nowPlaying.send($0) }
+
+        item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        item.button?.image = NSImage(systemSymbolName: "inset.filled.rectangle", accessibilityDescription: "Afterglow")
+        item.button?.target = self
+        item.button?.action = #selector(togglePanel)
+        item.button?.sendAction(on: [.leftMouseDown, .rightMouseDown])
+        let watch = AudioWatch(scene.audio)
+        dropdown = Dropdown(Panel(scene: scene, audio: watch))
+        dropdown.onShow = { watch.watch($0) }
+
+        nowPlaying = NowPlaying(library: Bundle.main.privateFrameworksPath! + "/libnowplaying.dylib")
+        nowPlaying.onChange = { [weak self] track, art in self?.scene.update(track, art: art) }
+
+        if let path = UserDefaults.standard.string(forKey: "trace") {      // for testing: -trace <file>
+            FileManager.default.createFile(atPath: path, contents: nil)
+            let file = FileHandle(forWritingAtPath: path)
+            Timer.scheduledTimer(withTimeInterval: max(0.05, UserDefaults.standard.double(forKey: "traceEvery")), repeats: true) { [weak self] _ in
+                if let self { try? file?.write(contentsOf: Data((self.scene.snapshot + "\n").utf8)) }
+            }
+        }
+
+        let s = Settings.shared
+        s.$enabled.combineLatest(s.$aboveWindows, s.$hiddenDisplays).removeDuplicates { $0 == $1 }
+            .receive(on: RunLoop.main).sink { [weak self] _ in self?.rebuild() }.store(in: &bag)
+        s.objectWillChange.receive(on: RunLoop.main).sink { [weak self] in
+            self?.scene.syncAudio()
+            self?.scene.syncAwake()
+            self?.scene.lookUp()
+            self?.scene.words.pace(s.lyricsSpeed)
+            self?.scene.changed()
+        }.store(in: &bag)
+        NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)
+            .debounce(for: .milliseconds(400), scheduler: RunLoop.main).sink { [weak self] _ in self?.rebuild() }.store(in: &bag)
+    }
+
+    private func rebuild() {
+        let s = Settings.shared
+        displays.forEach { $0.close() }
+        displays = []
+        if s.enabled { nowPlaying.start() } else { nowPlaying.stop() }
+        item.button?.appearsDisabled = !s.enabled
+        scene.syncAudio()
+        scene.syncAwake()
+        guard s.enabled else { shownOn = []; return notice.set([]) }
+        let screens = NSScreen.screens.filter { !s.hiddenDisplays.contains($0.key) }
+        displays = screens.map { DisplayWindows(screen: $0, scene: scene, renderer: renderer, overlay: s.aboveWindows) }
+        shownOn = screens.compactMap { ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value }
+        notice.set(scene.hidesDesktop ? shownOn : [])
+    }
+
+    @objc private func togglePanel() {
+        if let b = item.button { dropdown.toggle(from: b) }
+    }
+
+    func applicationWillTerminate(_ n: Notification) {
+        notice.set([])
+        nowPlaying?.stop()
+        scene?.audio.stop()
+    }
+
+    static func shaderSource() throws -> String {
+        guard let url = Bundle.main.url(forResource: "Shaders", withExtension: "metal") else { throw Failure("Shaders.metal is missing.") }
+        return try String(contentsOf: url, encoding: .utf8)
+    }
+}
+
+if CommandLine.arguments.contains("--check"), !CommandLine.arguments.contains("settings") {
+    exit(Check.run(Array(CommandLine.arguments.dropFirst())))
+}
+let app = NSApplication.shared
+let delegate = App()
+app.delegate = delegate
+app.setActivationPolicy(.accessory)
+if CommandLine.arguments.contains("--check") { Check.settings(delegate) }
+app.run()
