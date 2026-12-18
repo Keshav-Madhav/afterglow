@@ -6,6 +6,9 @@ import simd
 struct Palette: Equatable {
     var a: SIMD3<Float>
     var b: SIMD3<Float>
+    /// The cover's own hue, however faint (OKLab): its most colourful part by how much of it there is. The lyrics take
+    /// their colour from it when the cover has too little for the light's (LyricsColor). nil: not from a cover.
+    var cast: SIMD3<Float>?
 
     static let resting = Palette(a: SIMD3(0.45, 0.25, 1.0), b: SIMD3(0.10, 0.45, 1.0))
 
@@ -48,6 +51,9 @@ struct Palette: Equatable {
 
         let total = Float(labs.count)
         func chroma(_ c: SIMD3<Float>) -> Float { hypot(c.y, c.z) }
+        // (near-black parts are left out: their hue is mostly noise)
+        cast = centres.indices.filter { counts[$0] / total > 0.02 && centres[$0].x > 0.12 }
+            .max { counts[$0] * chroma(centres[$0]) < counts[$1] * chroma(centres[$1]) }.map { centres[$0] } ?? .zero
         // Presence counts less than linearly, so a small vivid accent can beat a large dull field.
         func score(_ k: Int) -> Float {
             let c = chroma(centres[k]), l = centres[k].x
@@ -105,6 +111,17 @@ enum OK {
         func gam(_ v: Float) -> Float { v <= 0.0031308 ? v * 12.92 : 1.055 * pow(v, 1 / 2.4) - 0.055 }
         let l = m2inv * lab, c = fromLMS * (l * l * l)
         return SIMD3(gam(c.x), gam(c.y), gam(c.z))
+    }
+
+    /// A colour as close to `lab` (or, `polar`, lightness, chroma and hue) as the screen can show: chroma gives way first.
+    static func fit(_ lab: SIMD3<Float>, polar: Bool = false) -> SIMD3<Float> {
+        let l = lab.x, h = polar ? lab.z : atan2(lab.z, lab.y)
+        var c = polar ? lab.y : hypot(lab.y, lab.z)
+        while true {
+            let v = rgb(SIMD3(l, c * cos(h), c * sin(h)))
+            if c <= 0.002 || v.min() >= -0.004 && v.max() <= 1.004 { return simd_clamp(v, .zero, SIMD3(repeating: 1)) }
+            c *= 0.95
+        }
     }
 
     /// Keeps the hue, and makes the colour bright and saturated enough to read as light.

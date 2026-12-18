@@ -13,6 +13,9 @@ Each release's section is its notes on GitHub and in the update itself (`tools/r
 - While it's up, the desktop under it rests and Tidewall is told that screen is covered; the display stays awake while
   music plays. It shows the cover even with Cover as wallpaper off, and keeps it up while paused.
 - Tidewall can open it too: the add-on action `fullscreen`, listed in the manifest's new `actions`.
+- **Lyrics take the cover's colour, always.** A cover with little colour (dark, washed out) gave every song the same
+  warm yellow words; now they're tinted with the cover's own faint hue, and a grey cover gets white. Code's last word
+  is a tint of the cover's colour too, not a fixed peach.
 
 ## [1.1.0]
 

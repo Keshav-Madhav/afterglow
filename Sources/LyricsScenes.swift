@@ -324,7 +324,7 @@ private struct Painter {
                 guard typed > 0, t >= w.start else { break }
                 let last = i == words.count - 1, here = n == now && t < w.end
                 if i > 0 { out = out + Text(last && words.count > 2 ? "(" : ".").foregroundColor(.white.opacity(0.5)) }
-                out = out + Text(String(s.prefix(typed))).foregroundColor(here ? .white : i == 0 ? accent : last && words.count > 2 ? Color(.displayP3, red: 0.98, green: 0.80, blue: 0.52) : i % 2 == 0 ? second : .white.opacity(0.92))
+                out = out + Text(String(s.prefix(typed))).foregroundColor(here ? .white : i == 0 ? accent : last && words.count > 2 ? accent.mix(with: .white, by: 0.45) : i % 2 == 0 ? second : .white.opacity(0.92))
                 if last, typed == s.count { out = out + Text(words.count > 2 ? ");" : ";").foregroundColor(.white.opacity(0.5)); cursor = t < w.end + 0.6 || n == now }
             }
             if n == now, cursor, Int(t * 2.2) % 2 == 0 || t < (l.lines[n].end) { out = out + Text("▌").foregroundColor(accent) }

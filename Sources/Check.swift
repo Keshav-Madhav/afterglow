@@ -37,6 +37,8 @@ import SwiftUI
 /// `Afterglow --check preview <out.jpg> [album]` draws the picture Tidewall's catalogue shows (Resources/Preview.jpg): a made
 /// cover (no real artwork), an invented lyric line and the light, on a desktop.
 /// `Afterglow --check move` moves made-up settings between two scratch domains as 1.1 moves them from local.afterglow.
+/// `Afterglow --check colours` makes test covers here (grey, washed-out dark, vivid red, deep blue, warm brown, two made
+/// ones) and checks the lyrics' colours: a grey cover gets white words and no hue, every other one only hues it has.
 /// `Afterglow --check fullscreen` opens Full Screen far outside every display, with an invented song: the window, the
 /// desktop under it resting, the controls and pointer going after 2.5 s of stillness and coming back with the mouse, its
 /// keys, a seek, and leaving it (the desktop draws again). It never takes the keyboard or hides your pointer.
@@ -73,8 +75,9 @@ enum Check {
             case "shots": try shots(args.count > 2 ? args[2] : "shots")
             case "update": return try update(args.count > 2 ? args[2] : nil)
             case "fullscreen": return try fullscreen()
+            case "colours": return colours()
             case "fullscreen-shots": try fullscreenShots(args.count > 2 ? args[2] : "fullscreen")
-            default: print("render | film | panel | buttons | settings | beats | song | notch | align | clicks | words | position | songs | lock | cover | sound | lettering | move | addon | shots | update | manifest | preview | fullscreen | fullscreen-shots"); return 2
+            default: print("render | film | panel | buttons | settings | beats | song | notch | align | clicks | words | position | songs | lock | cover | sound | lettering | move | addon | shots | update | manifest | preview | fullscreen | fullscreen-shots | colours"); return 2
             }
             return 0
         } catch { print("failed: \(error)"); return 1 }
@@ -1394,7 +1397,9 @@ enum Check {
             + "p{max-width:980px;line-height:1.45;color:#bdbab5}.pick{background:#2a2433;border:1px solid #6b4fa8;border-radius:10px;padding:12px 16px;color:#f1ecff;max-width:980px}"
             + "h2{font-size:18px;margin:34px 0 4px}h2 b{display:inline-block;width:28px;height:28px;line-height:28px;text-align:center;border-radius:6px;background:#e8e6e3;color:#141416;margin-right:8px}"
             + ".row{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:10px}figure{margin:0}img{width:100%;display:block;border-radius:6px}"
-            + "figcaption{font-size:12px;color:#9c9893;margin-top:5px}a{color:inherit}</style>"
+            + "figcaption{font-size:12px;color:#9c9893;margin-top:5px}a{color:inherit}"
+            + ".strip{border-collapse:separate;border-spacing:8px;margin-top:6px}.strip th{font-weight:600;color:#bdbab5;text-align:left;font-size:12px;white-space:nowrap}"
+            + ".strip td{width:22%}.strip img{border-radius:4px}</style>"
             + "<h1>Afterglow Full Screen: three layouts</h1><p>Drawn by <code>Afterglow --check fullscreen-shots</code> at 2560×1600 (a 1280×800 pt display at 2×): "
             + "the background is the real renderer's frame, exactly as the desktop draws it; the lyrics, the song and the controls are Full Screen's own views. "
             + "Nothing real: covers made on this Mac (MadeCover) for invented songs and artists, and invented lyric lines, in the Words style a moment into the second line. "
@@ -1409,7 +1414,151 @@ enum Check {
             html += "</div>"
         }
         html += "<h2>Nothing playing</h2><div class=row><figure><a href=\"idle.jpg\"><img src=\"idle.jpg\" alt=\"Nothing playing\"></a><figcaption>\(drawn["idle"] ?? "")</figcaption></figure></div>"
+        html += try colourStrip(dir, renderer: r)
         try html.write(toFile: (dir as NSString).appendingPathComponent("index.html"), atomically: true, encoding: .utf8)
         print("wrote index.html")
+    }
+
+    // MARK: lyric colours
+
+    /// Covers made here for the colour checks, 600 px: a sky-to-ground gradient, a bright disc and a dark band, in one
+    /// family of colours each, and two of MadeCover's. No artwork from anywhere.
+    static func testCovers() -> [(name: String, data: Data)] {
+        func paint(_ top: SIMD3<Double>, _ bottom: SIMD3<Double>, _ spot: SIMD3<Double>) -> Data {
+            let n = 600, space = CGColorSpace(name: CGColorSpace.sRGB)!
+            let c = CGContext(data: nil, width: n, height: n, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+            func cg(_ v: SIMD3<Double>, _ a: Double = 1) -> CGColor { CGColor(colorSpace: space, components: [v.x, v.y, v.z, a])! }
+            c.drawLinearGradient(CGGradient(colorsSpace: space, colors: [cg(top), cg(bottom)] as CFArray, locations: [0, 1])!,
+                                 start: CGPoint(x: 0, y: n), end: CGPoint(x: 0, y: 0), options: [])
+            c.drawRadialGradient(CGGradient(colorsSpace: space, colors: [cg(spot), cg(spot, 0)] as CFArray, locations: [0.35, 1])!,
+                                 startCenter: CGPoint(x: 380, y: 400), startRadius: 0, endCenter: CGPoint(x: 380, y: 400), endRadius: 170, options: [])
+            c.setFillColor(cg(bottom * 0.6))
+            c.fill(CGRect(x: 0, y: 70, width: n, height: 60))
+            return NSBitmapImageRep(cgImage: c.makeImage()!).representation(using: .png, properties: [:])!
+        }
+        return [
+            ("grey", paint(SIMD3(0.80, 0.80, 0.80), SIMD3(0.10, 0.10, 0.10), SIMD3(1, 1, 1))),
+            ("washed-out dark", paint(SIMD3(0.17, 0.20, 0.22), SIMD3(0.05, 0.06, 0.07), SIMD3(0.40, 0.45, 0.47))),
+            ("vivid red", paint(SIMD3(0.92, 0.12, 0.14), SIMD3(0.35, 0.02, 0.04), SIMD3(1, 0.55, 0.50))),
+            ("deep blue", paint(SIMD3(0.10, 0.18, 0.62), SIMD3(0.02, 0.03, 0.18), SIMD3(0.45, 0.60, 1))),
+            ("warm brown", paint(SIMD3(0.55, 0.38, 0.24), SIMD3(0.20, 0.12, 0.07), SIMD3(0.85, 0.65, 0.42))),
+            ("made: Night Ferry", MadeCover.make(for: Track(title: "x", artist: "The Quiet Coast", album: "Night Ferry"), side: 600)!),
+            ("made: Lantern Season", MadeCover.make(for: Track(title: "x", artist: "Marigold Avenue", album: "Lantern Season"), side: 600)!),
+        ]
+    }
+
+    /// 1.1's lyric colours (a fixed warm yellow for any cover with little colour), for the before-and-after strip only.
+    static func oldLyricColours(_ p: Palette) -> (SIMD3<Float>, SIMD3<Float>) {
+        let labs = [p.a, p.b].map(OK.lab).sorted { $0.x > $1.x }
+        func color(_ l: SIMD3<Float>, _ least: Float, _ grey: SIMD3<Float>) -> SIMD3<Float> { hypot(l.y, l.z) < 0.03 ? grey : OK.light(l, lightness: max(least, l.x)) }
+        return (color(labs[0], 0.80, SIMD3(1, 0.86, 0.45)), color(labs[1], 0.66, SIMD3(0.66, 0.70, 0.78)))
+    }
+
+    private static func colours() -> Int32 {
+        var fails = 0
+        func say(_ ok: Bool, _ what: String) { print(ok ? "PASS " : "FAIL ", what); if !ok { fails += 1 } }
+        func deg(_ r: Float) -> Float { (r * 180 / .pi + 360).truncatingRemainder(dividingBy: 360) }
+        func describe(_ v: SIMD3<Float>) -> String {
+            let l = OK.lab(v), c = hypot(l.y, l.z)
+            return String(format: "L %.2f C %.3f", l.x, c) + (c > 0.02 ? String(format: " h %.0f°", deg(atan2(l.z, l.y))) : "")
+        }
+        for (name, data) in testCovers() {
+            guard let src = CGImageSourceCreateWithData(data as CFData, nil), let image = CGImageSourceCreateImageAtIndex(src, 0, nil) else { say(false, "\(name): read"); continue }
+            let p = Palette(image: image), (a, b) = LyricsColor.values(p), (oa, _) = oldLyricColours(p)
+            // the cover's own pixels, in OKLab
+            let n = 48
+            var px = [UInt8](repeating: 0, count: n * n * 4)
+            px.withUnsafeMutableBytes { raw in
+                let c = CGContext(data: raw.baseAddress, width: n, height: n, bitsPerComponent: 8, bytesPerRow: n * 4, space: CGColorSpace(name: CGColorSpace.displayP3)!,
+                                  bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+                c.draw(image, in: CGRect(x: 0, y: 0, width: n, height: n))
+            }
+            let labs = (0..<n * n).map { i in OK.lab(SIMD3(Float(px[i * 4]), Float(px[i * 4 + 1]), Float(px[i * 4 + 2])) / 255) }
+            let coloured = labs.filter { hypot($0.y, $0.z) > 0.008 }
+            /// How much of the cover's coloured part has this colour's hue (within 30°).
+            func share(_ v: SIMD3<Float>) -> Float {
+                let l = OK.lab(v), h = atan2(l.z, l.y)
+                let near = coloured.filter { abs(remainder(atan2($0.z, $0.y) - h, 2 * .pi)) < .pi / 6 }.count
+                return Float(near) / Float(max(1, coloured.count))
+            }
+            let la = OK.lab(a), lb = OK.lab(b), ca = hypot(la.y, la.z), grey = Float(coloured.count) / Float(labs.count) < 0.05
+            let readable = la.x >= 0.78 && lb.x >= 0.62
+            print("      \(name): accent \(describe(a)), second \(describe(b)); 1.1's accent \(describe(oa))")
+            if grey {
+                say(ca < 0.02 && readable, "\(name): white words and a cool grey second, no colour brought in")
+            } else {
+                say(share(a) >= 0.15 && share(b) >= 0.15 && readable,
+                    "\(name): both colours are hues the cover has (\(Int(share(a) * 100))% and \(Int(share(b) * 100))% of its coloured part), light enough to read")
+                if p.a == SIMD3(0.97, 0.97, 1.0) {                 // (a cover with little colour: tinted, modestly)
+                    say(ca >= 0.04 && ca <= 0.11, "\(name): little colour, so tinted modestly (chroma \(String(format: "%.3f", ca)))")
+                }
+            }
+        }
+        return fails == 0 ? 0 : 1
+    }
+
+    /// The lyrics over each test cover, with 1.1's colours and with these, in Words and Path: for the contact page.
+    static func colourStrip(_ dir: String, renderer r: Renderer) throws -> String {
+        let size = CGSize(width: 800, height: 500), scale = 1, w = Int(size.width), h = Int(size.height), s = Settings.shared
+        let lrc = "[00:00.00] we kept the lanterns burning\n[00:04.00] long after the ferry left\n[00:08.50] the harbour hums in amber\n[00:13.00] and the tide forgets our names"
+        var html = "<h2>Lyrics colours: 1.1 and now</h2><p>Lyrics over covers made here (no artwork): each cover's lyrics in 1.1's colours "
+            + "and in the new ones, in Words (the sung word in the accent) and Path (accent and second colour). 1.1 put a fixed warm yellow on any cover "
+            + "with little colour; now the words take the cover's own hue, lifted a little, and a grey cover gets white.</p>"
+            + "<table class=strip><tr><th></th><th>Words, 1.1</th><th>Words, now</th><th>Path, 1.1</th><th>Path, now</th></tr>"
+        let (keepStyle, keepBright) = (s.lyricsStyle, s.brightness)
+        defer { (s.lyricsStyle, s.brightness) = (keepStyle, keepBright) }
+        s.brightness = 0.85
+        for (index, cover) in testCovers().enumerated() {
+            guard let made = ArtworkLoader(renderer: r).load(cover.data) else { continue }
+            var u = Uniforms()
+            (u.colorA, u.colorB) = (SIMD4(made.palette.a, 1), SIMD4(made.palette.b, 1))
+            u.size = SIMD2(Float(size.width), Float(size.height))
+            u.scale = Float(scale)
+            (u.time, u.head, u.arc, u.travel, u.volume, u.band, u.bass, u.swell) = (40, 0.86, 0.7, 0.85, 1, 1, 0.5, 0.35)
+            (u.coverAlpha, u.coverMix, u.coverBrightness, u.thickness, u.glow, u.lyricShade, u.titleShade, u.light) = (1, 1, 0.85, 18, 0.6, 1, 1, 1)
+            let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: Renderer.format, width: w, height: h, mipmapped: false)
+            d.usage = [.renderTarget, .shaderRead]
+            d.storageMode = .shared
+            let t = r.device.makeTexture(descriptor: d)!, b = r.queue.makeCommandBuffer()!
+            r.encode(u, old: nil, new: made.cover, into: t, buffer: b)
+            b.commit(); b.waitUntilCompleted()
+            var px = [UInt8](repeating: 0, count: w * h * 4)
+            t.getBytes(&px, bytesPerRow: w * 4, from: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0)
+            let frame = CGContext(data: &px, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpace(name: CGColorSpace.displayP3)!,
+                                  bitmapInfo: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue)!.makeImage()!
+            html += "<tr><th>\(cover.name)</th>"
+            for style in [LyricsStyle.words, .path] {
+                for now in [false, true] {
+                    let (a, c2) = now ? LyricsColor.values(made.palette) : oldLyricColours(made.palette)
+                    let top: CGImage? = MainActor.assumeIsolated {
+                        s.lyricsStyle = style
+                        let state = LyricsState()
+                        state.show(Lyrics(lrc: lrc, length: 20))
+                        state.song = "colours \(index)"
+                        state.accent = Color(.displayP3, red: Double(a.x), green: Double(a.y), blue: Double(a.z))
+                        state.second = Color(.displayP3, red: Double(c2.x), green: Double(c2.y), blue: Double(c2.z))
+                        let at = style == .words ? 6.2 : 7.0
+                        state.clock = { at }
+                        state.update(at: at, active: true)
+                        let ir = ImageRenderer(content: LyricsView(state: state, size: size).frame(width: size.width, height: size.height))
+                        ir.scale = CGFloat(scale)
+                        ir.isOpaque = false
+                        return ir.cgImage
+                    }
+                    let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.displayP3)!,
+                                      bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+                    c.draw(frame, in: CGRect(x: 0, y: 0, width: w, height: h))
+                    if let top { c.draw(top, in: CGRect(x: 0, y: 0, width: w, height: h)) }
+                    let file = "colours-\(index)-\(style.rawValue.lowercased())-\(now ? "now" : "1.1").jpg"
+                    guard let image = c.makeImage(), let dest = CGImageDestinationCreateWithURL(URL(fileURLWithPath: dir).appendingPathComponent(file) as CFURL, "public.jpeg" as CFString, 1, nil) else { continue }
+                    CGImageDestinationAddImage(dest, image, [kCGImageDestinationLossyCompressionQuality: 0.88] as CFDictionary)
+                    _ = CGImageDestinationFinalize(dest)
+                    html += "<td><a href=\"\(file)\"><img src=\"\(file)\" alt=\"\(cover.name), \(style.rawValue), \(now ? "new colours" : "1.1 colours")\"></a></td>"
+                }
+            }
+            html += "</tr>"
+            print("drew the colour strip for \(cover.name)")
+        }
+        return html + "</table>"
     }
 }

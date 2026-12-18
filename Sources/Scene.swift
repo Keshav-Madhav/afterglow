@@ -464,14 +464,28 @@ final class Atomic<T>: @unchecked Sendable {
 }
 
 import SwiftUI
+/// The lyrics' two colours, from the cover and never from anywhere else: a hue the cover doesn't have is never brought in.
 enum LyricsColor {
-    /// The cover's two colours, brightest first, light enough to read on a dark picture.
     static func pick(_ p: Palette) -> (Color, Color) {
-        let labs = [p.a, p.b].map(OK.lab).sorted { $0.x > $1.x }
-        func color(_ l: SIMD3<Float>, _ least: Float, _ grey: SIMD3<Float>) -> Color {
-            let v = hypot(l.y, l.z) < 0.03 ? grey : OK.light(l, lightness: max(least, l.x))          // black-and-white covers get warm light
-            return Color(.displayP3, red: Double(v.x), green: Double(v.y), blue: Double(v.z))
-        }
-        return (color(labs[0], 0.80, SIMD3(1, 0.86, 0.45)), color(labs[1], 0.66, SIMD3(0.66, 0.70, 0.78)))
+        let (a, b) = values(p)
+        return (Color(.displayP3, red: Double(a.x), green: Double(a.y), blue: Double(a.z)), Color(.displayP3, red: Double(b.x), green: Double(b.y), blue: Double(b.z)))
     }
+
+    /// The accent and the second colour, Display P3. Both read on the cover (which is darkened behind the lyrics):
+    /// - a colourful cover: its two colours, brightest first, made light enough;
+    /// - a cover with little colour (dark, washed out, nearly black and white): its own faint hue, lifted a little, so
+    ///   the words read as tinted by it;
+    /// - a grey one: near-white, and a cool grey.
+    static func values(_ p: Palette) -> (SIMD3<Float>, SIMD3<Float>) {
+        let labs = [p.a, p.b].map(OK.lab).sorted { $0.x > $1.x }
+        if labs.allSatisfy({ hypot($0.y, $0.z) >= 0.03 }) {
+            return (OK.light(labs[0], lightness: max(0.80, labs[0].x)), OK.light(labs[1], lightness: max(0.66, labs[1].x)))
+        }
+        let cast = p.cast ?? .zero, c = hypot(cast.y, cast.z), h = atan2(cast.z, cast.y)
+        guard c >= greyBelow else { return (OK.fit(SIMD3(0.95, 0, 0)), SIMD3(0.66, 0.70, 0.78)) }
+        return (OK.fit(SIMD3(0.87, min(0.10, max(0.055, c * 2.5)), h), polar: true),
+                OK.fit(SIMD3(0.71, min(0.08, max(0.045, c * 2)), h), polar: true))
+    }
+    /// Below this much colour (OKLab chroma) a cover is grey, and its lyrics white.
+    static let greyBelow: Float = 0.012
 }
