@@ -13,6 +13,7 @@ final class App: NSObject, NSApplicationDelegate {
     private var item: NSStatusItem!
     private var dropdown: Dropdown!
     private let addon = Addon()
+    private let updater = Updater()
     private var bag = Set<AnyCancellable>()
 
     func applicationDidFinishLaunching(_ n: Notification) {
@@ -39,7 +40,7 @@ final class App: NSObject, NSApplicationDelegate {
         item.button?.sendAction(on: [.leftMouseDown, .rightMouseDown])
         item.isVisible = true                           // (macOS remembers it hidden, from a run that Tidewall governed)
         let watch = AudioWatch(scene.audio), neighbour = Neighbour()
-        dropdown = Dropdown(Panel(scene: scene, audio: watch, neighbour: neighbour))
+        dropdown = Dropdown(Panel(scene: scene, audio: watch, neighbour: neighbour, updater: updater))
         dropdown.onShow = { open in
             watch.watch(open)
             if open { neighbour.look() }
@@ -58,7 +59,15 @@ final class App: NSObject, NSApplicationDelegate {
 
         addon.onGoverned = { [weak self] hidden in self?.item.isVisible = !hidden }
         addon.onOpen = { [weak self] anchor in self?.openPanel(from: anchor) }
+        addon.onCheckUpdate = { [weak self] in self?.updater.check(manual: true) }
         addon.start()
+
+        // updates install while you're away: the screen locked or asleep, and nothing playing
+        updater.isAway = { [weak self] in (LockScreen.systemSaysLocked || LockScreen.screensAsleep) && !(self?.scene.track.playing ?? true) }
+        updater.start()
+        scene.$track.map(\.playing).removeDuplicates().filter { !$0 }.receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.updater.away() }.store(in: &bag)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.updater.cameUp() }
 
         let s = Settings.shared
         s.$enabled.combineLatest(s.$aboveWindows, s.$hiddenDisplays).removeDuplicates { $0 == $1 }

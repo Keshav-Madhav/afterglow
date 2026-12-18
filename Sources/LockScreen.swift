@@ -175,7 +175,7 @@ final class LockScreen {
     }
 
     private static let started = Date()
-    private static var systemSaysLocked: Bool {
+    static var systemSaysLocked: Bool {
         let pretend = UserDefaults.standard.double(forKey: "unlockAfter")          // for testing: -unlockAfter <seconds>
         if pretend > 0, Date().timeIntervalSince(started) > pretend { return false }
         return (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool == true

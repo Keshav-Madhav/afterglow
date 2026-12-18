@@ -71,12 +71,18 @@ show isn't drawn again (a Still picture while lyrics are sung over it).
   this, so the app starts `/usr/bin/perl` with the small library in `Helper/nowplaying.m`. This uses a
   private macOS framework, so a future macOS update could break it. The playback buttons go the same way.
 - **When the Mac was last touched** (only how long ago), to open the lock screen cover.
-- **The network, for two things**, each with a switch in the panel. No account, cookie or identifier; nothing is
-  kept on disk; ordinary videos are not looked up.
+- **The network, for three things**, each with a switch in the panel. No account, cookie or identifier; ordinary
+  videos are not looked up.
   - Covers (`CoverFinder.swift`): a song's title and artist go to Apple's public search, the cover comes back.
   - Lyrics (`Lyrics.swift`): title, artist, album and length go to lrclib.net, a free community database. It times
     lines; the words inside a line are estimated: spread over most of it, with the last word held. *Word speed* in the menu changes that. It often has a song many times over, some timed to another
     recording, so the timing most versions agree on is used.
+  - Updates (`Update.swift`, *Check for updates automatically* under More): at launch and every 6 hours it reads
+    `update.json` from this repository's latest GitHub release, sending nothing but its version in the User-Agent. A
+    new version is used only if its signature checks out against the key built into the app (Ed25519; the private
+    half signs releases in GitHub Actions). It downloads, is checked again (size, SHA-256, bundle id, version, code
+    signature) and swaps itself in while you're away: the screen locked or asleep and nothing playing. If it doesn't
+    come up, the previous copy is put back. Builds of your own (`./build.sh`) never update themselves.
 - **Apple's upscaler model**, which macOS downloads once. It redraws covers that have no large original, on this Mac
   (macOS keeps its compiled copy in `~/Library/Caches/app.afterglow`).
 
@@ -97,6 +103,9 @@ show isn't drawn again (a Still picture while lyrics are sung over it).
 | `Sources/NowPlaying.swift`, `Helper/` | what's playing |
 | `Sources/Windows.swift` | desktop windows, and when each layer draws or rests |
 | `Sources/Neighbours.swift` | tells Tidewall which screens the cover hides |
+| `Sources/Addon.swift` | Afterglow as a Tidewall add-on: settings from Tidewall, its menu, the icon |
+| `Sources/Update.swift`, `tools/update-sign.swift` | signed updates from GitHub releases |
+| `Resources/TidewallAddon.json` | what Tidewall's Add-ons page shows: every setting, its words and ranges |
 | `Sources/Panel.swift`, `Dropdown.swift` | settings panel and the window it opens in |
 | `Sources/LockScreen.swift` | lock screen cover, clock and player (private window-server calls) |
 | `Sources/Check.swift` | `Afterglow --check ...` for testing |

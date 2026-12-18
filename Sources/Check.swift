@@ -1,5 +1,6 @@
 import AVFoundation
 import AppKit
+import CryptoKit
 import Metal
 import SwiftUI
 
@@ -27,6 +28,9 @@ import SwiftUI
 /// of its own), sends it hello, set and action, and reads its state back. Nothing is drawn; its icon shows for moments.
 /// `Afterglow --check shots <folder>` draws the panel off screen in its states (playing or not, with Tidewall or alone,
 /// each fold open, light and dark) to PNGs and an index.html beside them.
+/// `Afterglow --check update [folder]` checks update signatures; with AFTERGLOW_UPDATE_FEED and _TESTKEY (tools/update-test.sh,
+/// a development build) it also fetches, checks and stages a test release, rejects tampered ones, and runs the install
+/// helper's swap and roll-back on copies in `folder`. It never installs or opens anything.
 /// `Afterglow --check move` moves made-up settings between two scratch domains as 1.1 moves them from local.afterglow.
 /// The offline checks keep their settings in a scratch domain (`app.afterglow.check`), never in yours.
 enum Check {
@@ -54,7 +58,8 @@ enum Check {
             case "move": return move()
             case "addon": return try addon()
             case "shots": try shots(args.count > 2 ? args[2] : "shots")
-            default: print("render | film | panel | buttons | settings | beats | song | notch | align | clicks | words | position | songs | lock | cover | sound | lettering | move | addon | shots"); return 2
+            case "update": return try update(args.count > 2 ? args[2] : nil)
+            default: print("render | film | panel | buttons | settings | beats | song | notch | align | clicks | words | position | songs | lock | cover | sound | lettering | move | addon | shots | update"); return 2
             }
             return 0
         } catch { print("failed: \(error)"); return 1 }
@@ -166,7 +171,7 @@ enum Check {
         let scene = Scene(loader: ArtworkLoader(renderer: r)), watch = AudioWatch(scene.audio), neighbour = Neighbour()
         watch.watch(true)
         neighbour.look()
-        let w = NSWindow(contentViewController: NSHostingController(rootView: Panel(scene: scene, audio: watch, neighbour: neighbour)))
+        let w = NSWindow(contentViewController: NSHostingController(rootView: Panel(scene: scene, audio: watch, neighbour: neighbour, updater: Updater())))
         w.setFrameOrigin(NSPoint(x: 200, y: 100))
         w.orderBack(nil)
         print("window \(w.windowNumber)")
@@ -728,7 +733,7 @@ enum Check {
         let until = Date().addingTimeInterval(8)
         while playing.thumbnail == nil && Date() < until { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
         let screens = { [(key: "A", name: "Built-in Retina Display"), (key: "B", name: "Studio Display")] }
-        struct Shot { let name, note: String; let playing: Bool; let tidewall: Neighbour.Presence; let fold: Panel.Fold?; var silent = false, off = false }
+        struct Shot { let name, note: String; let playing: Bool; let tidewall: Neighbour.Presence; let fold: Panel.Fold?; var silent = false, off = false, update = false }
         let shots = [
             Shot(name: "playing", note: "Playing, Afterglow on its own (no Tidewall): the quiet Tidewall line at the foot", playing: true, tidewall: .absent, fold: nil),
             Shot(name: "idle", note: "Nothing playing", playing: false, tidewall: .absent, fold: nil),
@@ -738,6 +743,7 @@ enum Check {
             Shot(name: "light", note: "Light unfolded, own colours", playing: true, tidewall: .absent, fold: .light),
             Shot(name: "more", note: "More unfolded, two displays", playing: false, tidewall: .running, fold: .more),
             Shot(name: "silent", note: "Playing without the sound permission", playing: true, tidewall: .absent, fold: nil, silent: true),
+            Shot(name: "update", note: "An update downloaded and waiting (it installs itself while you’re away)", playing: true, tidewall: .running, fold: nil, update: true),
             Shot(name: "off", note: "Switched off", playing: false, tidewall: .absent, fold: nil, off: true),
         ]
         var html = "<!doctype html><meta charset=utf-8><title>Afterglow panel</title><style>body{font:13px -apple-system;margin:24px;background:#d9d6d2}"
@@ -757,7 +763,9 @@ enum Check {
                 neighbour.look()
                 watch.pretend = shot.silent ? .silent : .hearing
                 watch.watch(true)
-                let panel = Panel(scene: shot.playing ? playing : idle, audio: watch, neighbour: neighbour, unfolded: shot.fold, screens: screens)
+                let updater = Updater()
+                updater.pretend(shot.update ? .ready("1.2.0") : .current)
+                let panel = Panel(scene: shot.playing ? playing : idle, audio: watch, neighbour: neighbour, updater: updater, unfolded: shot.fold, screens: screens)
                 let host = NSHostingView(rootView: panel.fixedSize())
                 let size = host.fittingSize
                 let back = NSVisualEffectView(frame: NSRect(origin: .zero, size: size))
@@ -790,5 +798,98 @@ enum Check {
             html += "</div></section>"
         }
         try html.write(toFile: (dir as NSString).appendingPathComponent("index.html"), atomically: true, encoding: .utf8)
+    }
+
+    private static func update(_ dir: String?) throws -> Int32 {
+        var fails = 0
+        func say(_ ok: Bool, _ what: String) { print(ok ? "PASS " : "FAIL ", what); fflush(stdout); if !ok { fails += 1 } }
+        // signatures, with a key made here
+        let key = Curve25519.Signing.PrivateKey(), pub = key.publicKey.rawRepresentation.base64EncodedString()
+        func feed(_ m: Data, notes: String = "notes") throws -> [String: Any] {
+            ["version": "2.0.0", "url": "https://github.com/x/y.zip", "sha256": String(repeating: "ab", count: 32), "size": 1000,
+             "minimumSystemVersion": "15.0", "notes": notes, "signature": try key.signature(for: m).base64EncodedString()]
+        }
+        let right = Release.message(version: "2.0.0", sha: String(repeating: "ab", count: 32), size: 1000, minOS: "15.0", notes: "notes")
+        let theirs = Data(String(decoding: right, as: UTF8.self).replacingOccurrences(of: "afterglow-update-v1", with: "tidewall-update-v1").utf8)
+        say(Release(feed: try feed(right))?.isSigned(by: [pub]) == true, "a release signed with the key is taken")
+        say(Release(feed: try feed(right))?.isSigned(by: [Updater.publicKey]) == false, "...and not with another key")
+        say(Release(feed: try feed(right, notes: "other notes"))?.isSigned(by: [pub]) == false, "changed notes break the signature")
+        say(Release(feed: try feed(theirs))?.isSigned(by: [pub]) == false, "a signature made for Tidewall's updates doesn't pass as Afterglow's")
+        say(Updater.newer("1.10.0", than: "1.9.2") && !Updater.newer("1.1", than: "1.1.0") && Updater.mayDownload(URL(string: "https://github.com/a")!)
+            && (Updater.env["AFTERGLOW_UPDATE_FEED"] != nil || !Updater.mayDownload(URL(string: "https://example.com/a")!)), "versions compare; only GitHub over https")
+        guard let dir, let feedFile = ProcessInfo.processInfo.environment["AFTERGLOW_UPDATE_FEED"].flatMap(URL.init(string:)) else {
+            print("(no test feed: tools/update-test.sh runs the rest)")
+            return fails == 0 ? 0 : 1
+        }
+        guard Updater.devBuild else { throw Failure("a release build ignores test feeds") }
+        let fm = FileManager.default, stage = Bundle.main.bundleURL.deletingLastPathComponent().appendingPathComponent(".afterglow-update-\(getuid())")
+        defer { try? fm.removeItem(at: stage) }
+        func outcome() -> Updater.State {
+            let u = Updater()
+            u.check(manual: false)
+            let end = Date().addingTimeInterval(60)
+            while Date() < end {
+                switch u.state {
+                case .ready, .failed, .current, .blocked, .off: return u.state
+                default: RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+                }
+            }
+            return u.state
+        }
+        let got = outcome(), staged = stage.appendingPathComponent("9.9.9/Afterglow.app")
+        say(got == .ready("9.9.9") && fm.fileExists(atPath: staged.path), "the test release is fetched, checked and waiting (\(got))")
+        // tampered: the zip, then the notes
+        let zip = URL(fileURLWithPath: dir).appendingPathComponent("Afterglow-v9.9.9.zip"), good = try Data(contentsOf: zip)
+        var bad = good
+        bad[bad.count / 2] ^= 0xff
+        try bad.write(to: zip)
+        let tampered = outcome()
+        try good.write(to: zip)
+        say(tampered == .failed("checksum mismatch"), "a changed zip is refused (\(tampered))")
+        let json = try Data(contentsOf: feedFile)
+        var j = try JSONSerialization.jsonObject(with: json) as! [String: Any]
+        j["notes"] = "something else"
+        try JSONSerialization.data(withJSONObject: j).write(to: feedFile)
+        let unsigned = outcome()
+        try json.write(to: feedFile)
+        say(unsigned == .failed("the update information isn’t signed by Afterglow"), "changed update information is refused (\(unsigned))")
+
+        // the install helper, on copies, opening nothing: a new copy that comes up stays; one that doesn't is rolled back
+        let hash = Updater.codeHash(staged) ?? ""
+        say(!hash.isEmpty, "the staged copy's code signature verifies")
+        let ended = Process()
+        ended.executableURL = URL(fileURLWithPath: "/usr/bin/true")
+        try ended.run()
+        ended.waitUntilExit()
+        func version(_ app: URL) -> String? { NSDictionary(contentsOf: app.appendingPathComponent("Contents/Info.plist"))?["CFBundleShortVersionString"] as? String }
+        for comesUp in [true, false] {
+            let place = URL(fileURLWithPath: dir).appendingPathComponent(comesUp ? "swap-ok" : "swap-back"), app = place.appendingPathComponent("Afterglow.app")
+            try? fm.removeItem(at: place)
+            try fm.createDirectory(at: place, withIntermediateDirectories: true)
+            Updater.run("/usr/bin/ditto", [Bundle.main.bundleURL.path, app.path])
+            let new = place.appendingPathComponent("new/Afterglow.app")
+            Updater.run("/usr/bin/ditto", [staged.path, new.path])
+            let alive = place.appendingPathComponent("alive"), result = place.appendingPathComponent("result")
+            let script = Updater.installScript(app: app, new: new, previous: place.appendingPathComponent("previous.app"), alive: alive, result: result,
+                                               version: "9.9.9", hash: hash, from: Addon.version, pid: ended.processIdentifier, waits: 15, opener: "/usr/bin/true")
+            let sh = Process()
+            sh.executableURL = URL(fileURLWithPath: "/bin/sh")
+            sh.arguments = ["-c", script]
+            try sh.run()
+            let end = Date().addingTimeInterval(10)
+            while sh.isRunning && Date() < end {
+                if comesUp, version(app) == "9.9.9", !fm.fileExists(atPath: alive.path) { try "9.9.9".write(to: alive, atomically: true, encoding: .utf8) }
+                RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+            }
+            let said = (try? String(contentsOf: result, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "nothing"
+            if comesUp {
+                say(said == "ok 9.9.9" && version(app) == "9.9.9" && !fm.fileExists(atPath: place.appendingPathComponent("previous.app").path),
+                    "the helper swaps the new copy in and lets the old one go once it's up (\(said))")
+            } else {
+                say(said == "rolledback 9.9.9" && version(app) == Addon.version, "a new copy that never comes up is replaced by the old one again (\(said))")
+            }
+            try? fm.removeItem(at: place)
+        }
+        return fails == 0 ? 0 : 1
     }
 }

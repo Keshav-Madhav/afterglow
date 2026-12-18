@@ -37,6 +37,7 @@ struct Panel: View {
     @ObservedObject var scene: Scene
     @ObservedObject var audio: AudioWatch
     @ObservedObject var neighbour: Neighbour
+    @ObservedObject var updater: Updater
     @ObservedObject var settings = Settings.shared
     @State var unfolded: Fold?
     @State private var atLogin = SMAppService.mainApp.status == .enabled
@@ -77,9 +78,15 @@ struct Panel: View {
             .disabled(!settings.enabled)                // (off: nothing to tune; the switch at the top brings it back)
             separator
             VStack(spacing: 0) {
+                switch updater.state {
+                case .ready(let v): MenuItem(title: "Restart to Update to \(v)", badge: true) { updater.install() }
+                case .blocked(let v, let why): MenuItem(title: "Download Afterglow \(v)…", help: why, badge: true) { updater.install() }
+                default: EmptyView()
+                }
                 if neighbour.tidewall != .absent {
                     MenuItem(title: "Open in Tidewall", help: "Afterglow’s page in Tidewall’s Settings, with all of these.") { neighbour.openTidewall() }
                 }
+                MenuItem(title: updateWords, help: updater.off) { updater.check(manual: true) }.disabled(updateWords != "Check for Updates…")
                 MenuItem(title: "Quit Afterglow", shortcut: "⌘Q") { NSApp.terminate(nil) }.keyboardShortcut("q")
             }
             .padding(.horizontal, 6)
@@ -92,6 +99,14 @@ struct Panel: View {
     }
 
     private func flip(_ f: Fold) { unfolded = unfolded == f ? nil : f }
+
+    private var updateWords: String {
+        switch updater.state {
+        case .checking: return "Checking for Updates…"
+        case .downloading(let v): return "Downloading Afterglow \(v)…"
+        default: return "Check for Updates…"
+        }
+    }
 
     private var separator: some View { Divider().padding(.horizontal, 14).padding(.vertical, 6) }
 
@@ -195,6 +210,7 @@ struct Panel: View {
 
     @ViewBuilder private var moreRows: some View {
         toggleRow("keepAwake", $settings.keepAwake)
+        toggleRow("autoUpdate", $settings.autoUpdate)
         Row(label: "Open at login", help: neighbour.tidewall == .absent ? "" : "Not needed with Tidewall: it opens Afterglow when it starts.") {
             Toggle("Open at login", isOn: Binding(get: { atLogin }, set: { on in
                 try? on ? SMAppService.mainApp.register() : SMAppService.mainApp.unregister()
@@ -343,19 +359,22 @@ private struct MenuItem: View {
     let title: String
     var shortcut: String?
     var help: String?
+    var badge = false                                   // something waiting: a dot in the accent colour
     let action: () -> Void
     @State private var hover = false
+    @Environment(\.isEnabled) private var enabled
     var body: some View {
         Button(action: action) {
-            HStack {
-                Text(title)
+            HStack(spacing: 6) {
+                if badge { Circle().fill(Color.accentColor).frame(width: 7, height: 7) }
+                Text(title).foregroundStyle(enabled ? .primary : .secondary)
                 Spacer(minLength: 8)
                 if let shortcut { Text(shortcut).foregroundStyle(.secondary) }
             }
             .padding(.horizontal, 8)
             .frame(height: 24)
             .contentShape(Rectangle())
-            .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Color.primary.opacity(hover ? 0.08 : 0)))
+            .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Color.primary.opacity(hover && enabled ? 0.08 : 0)))
         }
         .buttonStyle(.plain)
         .onHover { hover = $0 }

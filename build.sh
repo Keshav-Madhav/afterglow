@@ -11,7 +11,10 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks"
 clang -fobjc-arc -O2 -Wall -dynamiclib -arch arm64 -arch arm64e -fvisibility=hidden \
   -framework Foundation -framework CoreFoundation Helper/nowplaying.m -o "$APP/Contents/Frameworks/libnowplaying.dylib"
-swiftc -O -swift-version 5 -target arm64-apple-macos15.0 Sources/*.swift -o "$APP/Contents/MacOS/Afterglow"
+# RELEASE=1 (the release workflow) makes a release build; anything else is a development build, which never updates
+# itself and is the only kind that honours the AFTERGLOW_UPDATE_* test variables
+DEV="-D AFTERGLOW_DEV"; [ "${RELEASE:-}" = 1 ] && DEV=""
+swiftc -O -swift-version 5 -target arm64-apple-macos15.0 $DEV Sources/*.swift -o "$APP/Contents/MacOS/Afterglow"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Add :CFBundleShortVersionString string $VERSION" \
   -c "Add :CFBundleVersion string $(git rev-list --count HEAD 2>/dev/null || echo 1)" "$APP/Contents/Info.plist"
@@ -19,8 +22,10 @@ cp Resources/Shaders.metal "$APP/Contents/Resources/"
 # Tidewall reads this to show Afterglow on its Add-ons page (its keys must match Settings.swift: --check manifest)
 plutil -convert json -o /dev/null Resources/TidewallAddon.json
 cp Resources/TidewallAddon.json "$APP/Contents/Resources/"
-codesign --force --sign "${SIGN_ID:--}" "$APP/Contents/Frameworks/libnowplaying.dylib"
-if [ -n "${SIGN_ID:-}" ]; then codesign --force --sign "$SIGN_ID" "$APP"
+# (releases: SIGN_ID is the certificate's SHA-1, SIGN_KEYCHAIN the workflow's throwaway keychain that holds it)
+KC=(); [ -n "${SIGN_KEYCHAIN:-}" ] && KC=(--keychain "$SIGN_KEYCHAIN")
+codesign --force --timestamp=none ${KC[@]+"${KC[@]}"} --sign "${SIGN_ID:--}" "$APP/Contents/Frameworks/libnowplaying.dylib"
+if [ -n "${SIGN_ID:-}" ]; then codesign --force --timestamp=none ${KC[@]+"${KC[@]}"} --sign "$SIGN_ID" "$APP"
 else codesign --force --sign - -r='designated => identifier "app.afterglow"' "$APP"; fi
 echo "Built $APP ($VERSION)"
 if [ "${1:-}" = install ]; then

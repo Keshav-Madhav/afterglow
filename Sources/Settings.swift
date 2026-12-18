@@ -49,7 +49,7 @@ final class Settings: ObservableObject {
         "enabled": true, "showCover": true, "onlineCovers": true, "lyrics": true, "lyricsLead": 0.0, "lyricsSpeed": 0.0, "lyricsStyle": LyricsStyle.words.rawValue,
         "lyricsSize": 1.0, "lyricsWeight": LyricsWeight.bold.rawValue, "lyricsMotion": LyricsMotion.lively.rawValue, "showTitle": true, "keepCover": false, "aboveWindows": false, "lockScreen": true, "keepAwake": false,
         "motion": Motion.music.rawValue, "thickness": 26.0, "glow": 0.6, "reactivity": 0.6, "travel": 0.5, "brightness": 0.85,
-        "ownColors": false, "colorA": [0.66, 0.27, 1.0], "colorB": [0.16, 0.22, 1.0], "hiddenDisplays": [String](),
+        "ownColors": false, "colorA": [0.66, 0.27, 1.0], "colorB": [0.16, 0.22, 1.0], "hiddenDisplays": [String](), "autoUpdate": true,
     ]
 
     @Published var enabled: Bool { didSet { store.set(enabled, forKey: "enabled") } }
@@ -80,6 +80,8 @@ final class Settings: ObservableObject {
     @Published var colorA: Color { didSet { save(colorA, "colorA") } }
     @Published var colorB: Color { didSet { save(colorB, "colorB") } }
     @Published var hiddenDisplays: Set<String> { didSet { store.set(Array(hiddenDisplays), forKey: "hiddenDisplays") } }
+    /// Look for a new version on GitHub at launch and every 6 hours, and install it while you're away (Update.swift).
+    @Published var autoUpdate: Bool { didSet { store.set(autoUpdate, forKey: "autoUpdate") } }
 
     private init() {
         if Settings.scratch == nil, Bundle.main.bundleIdentifier == "app.afterglow" {
@@ -111,6 +113,7 @@ final class Settings: ObservableObject {
         colorA = Settings.color(store.array(forKey: "colorA"))
         colorB = Settings.color(store.array(forKey: "colorB"))
         hiddenDisplays = Set(store.stringArray(forKey: "hiddenDisplays") ?? [])
+        autoUpdate = store.bool(forKey: "autoUpdate")
     }
 
     var ownPalette: Palette { Palette(a: Settings.p3(colorA), b: Settings.p3(colorB)) }
@@ -164,6 +167,8 @@ extension Settings {
         Field(key: "colorB", label: "Second colour", kind: .color),
         Field(key: "aboveWindows", label: "Above windows", kind: .toggle, help: "The light runs round the screen edge over your windows. Off: behind them, on the desktop."),
         Field(key: "keepAwake", label: "Keep screen awake while playing", kind: .toggle, help: "Your display doesn’t dim or sleep while music plays."),
+        Field(key: "autoUpdate", label: "Check for updates automatically", kind: .toggle,
+              help: "Looks for a new version on GitHub at launch and every 6 hours, and installs it while you’re away. Off: only when you ask."),
         Field(key: "hiddenDisplays", label: "Displays", kind: .displays, help: "Afterglow draws only on the displays switched on here."),
     ]
     static func field(_ key: String) -> Field { fields.first { $0.key == key }! }
@@ -181,6 +186,7 @@ extension Settings {
     private static let bools: [String: ReferenceWritableKeyPath<Settings, Bool>] = [
         "enabled": \.enabled, "showCover": \.showCover, "onlineCovers": \.onlineCovers, "showTitle": \.showTitle, "keepCover": \.keepCover,
         "lockScreen": \.lockScreen, "lyrics": \.lyrics, "ownColors": \.ownColors, "aboveWindows": \.aboveWindows, "keepAwake": \.keepAwake,
+        "autoUpdate": \.autoUpdate,
     ]
     private static let numbers: [String: ReferenceWritableKeyPath<Settings, Double>] = [
         "brightness": \.brightness, "lyricsSize": \.lyricsSize, "lyricsSpeed": \.lyricsSpeed, "lyricsLead": \.lyricsLead,

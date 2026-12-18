@@ -52,7 +52,8 @@
       { "key": "aboveWindows", "type": "toggle", "label": "Above windows", "help": "The light runs round the screen edge over your windows. Off: behind them, on the desktop.", "default": false }
     ] },
     { "title": "More", "items": [
-      { "key": "keepAwake", "type": "toggle", "label": "Keep screen awake while playing", "help": "Your display doesn’t dim or sleep while music plays.", "default": false }
+      { "key": "keepAwake", "type": "toggle", "label": "Keep screen awake while playing", "help": "Your display doesn’t dim or sleep while music plays.", "default": false },
+      { "key": "autoUpdate", "type": "toggle", "label": "Check for updates automatically", "help": "Looks for a new version on GitHub at launch and every 6 hours, and installs it while you’re away. Off: only when you ask.", "default": true }
     ] },
     { "title": "Displays", "items": [
       { "key": "hiddenDisplays", "type": "displays", "label": "Displays", "help": "Afterglow draws only on the displays switched on here.", "default": [] }
