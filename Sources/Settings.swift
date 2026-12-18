@@ -40,8 +40,7 @@ final class Settings: ObservableObject {
     /// Where a test keeps its settings instead of yours: a test copy (`-addonID` other than afterglow) and the offline
     /// checks have a domain of their own, so no test can change the real ones. nil: the app's own.
     static let scratch: String? = {
-        let id = UserDefaults.standard.string(forKey: "addonID") ?? "afterglow"
-        if id != "afterglow" { return "app.afterglow.test-" + id }
+        if Addon.isTestCopy { return "app.afterglow.test-" + Addon.id }
         let a = CommandLine.arguments
         return a.contains("--check") && !a.contains("settings") ? "app.afterglow.check" : nil
     }()
@@ -92,9 +91,9 @@ final class Settings: ObservableObject {
         onlineCovers = store.bool(forKey: "onlineCovers")
         lyrics = store.bool(forKey: "lyrics")
         lyricsStyle = LyricsStyle(rawValue: store.string(forKey: "lyricsStyle") ?? "") ?? .words
-        lyricsSpeed = store.double(forKey: "lyricsSpeed")
-        lyricsLead = store.double(forKey: "lyricsLead")
-        lyricsSize = min(1.5, max(0.6, store.double(forKey: "lyricsSize")))
+        lyricsSpeed = Settings.clamp("lyricsSpeed", store.double(forKey: "lyricsSpeed"))
+        lyricsLead = Settings.clamp("lyricsLead", store.double(forKey: "lyricsLead"))
+        lyricsSize = Settings.clamp("lyricsSize", store.double(forKey: "lyricsSize"))
         lyricsWeight = LyricsWeight(rawValue: store.string(forKey: "lyricsWeight") ?? "") ?? .bold
         lyricsMotion = LyricsMotion(rawValue: store.string(forKey: "lyricsMotion") ?? "") ?? .lively
         showTitle = store.bool(forKey: "showTitle")
@@ -103,11 +102,11 @@ final class Settings: ObservableObject {
         lockScreen = store.bool(forKey: "lockScreen")
         keepAwake = store.bool(forKey: "keepAwake")
         motion = Motion(rawValue: store.string(forKey: "motion") ?? "") ?? .music
-        thickness = store.double(forKey: "thickness")
-        glow = store.double(forKey: "glow")
-        travel = store.double(forKey: "travel")
-        reactivity = store.double(forKey: "reactivity")
-        brightness = store.double(forKey: "brightness")
+        thickness = Settings.clamp("thickness", store.double(forKey: "thickness"))
+        glow = Settings.clamp("glow", store.double(forKey: "glow"))
+        travel = Settings.clamp("travel", store.double(forKey: "travel"))
+        reactivity = Settings.clamp("reactivity", store.double(forKey: "reactivity"))
+        brightness = Settings.clamp("brightness", store.double(forKey: "brightness"))
         ownColors = store.bool(forKey: "ownColors")
         colorA = Settings.color(store.array(forKey: "colorA"))
         colorB = Settings.color(store.array(forKey: "colorB"))
@@ -120,13 +119,141 @@ final class Settings: ObservableObject {
         let v = Settings.p3(c)
         store.set([Double(v.x), Double(v.y), Double(v.z)], forKey: key)
     }
-    private static func p3(_ c: Color) -> SIMD3<Float> {
+    static func p3(_ c: Color) -> SIMD3<Float> {
         guard let n = NSColor(c).usingColorSpace(.displayP3) else { return SIMD3(1, 1, 1) }
         return SIMD3(Float(n.redComponent), Float(n.greenComponent), Float(n.blueComponent))
     }
     private static func color(_ a: [Any]?) -> Color {
         let v = (a as? [Double]) ?? [1, 1, 1]
         return v.count == 3 ? Color(.displayP3, red: v[0], green: v[1], blue: v[2]) : .white
+    }
+}
+
+/// One setting as the panel shows it and Tidewall names it. Resources/TidewallAddon.json describes the same settings
+/// for Tidewall's Add-ons page; `--check manifest` makes sure the two agree (keys, kinds, ranges, defaults, words).
+struct Field {
+    enum Kind: Equatable { case toggle, choice([String]), slider(ClosedRange<Double>), color, displays }
+    let key: String, label: String, kind: Kind
+}
+
+extension Settings {
+    /// Every setting Tidewall can see and change, in the panel's order. (enabled is the panel's main switch.)
+    static let fields: [Field] = [
+        Field(key: "enabled", label: "Afterglow", kind: .toggle),
+        Field(key: "showCover", label: "Cover as wallpaper", kind: .toggle),
+        Field(key: "onlineCovers", label: "Sharp covers from Apple", kind: .toggle),
+        Field(key: "brightness", label: "Brightness", kind: .slider(0.2...1)),
+        Field(key: "showTitle", label: "Song name", kind: .toggle),
+        Field(key: "keepCover", label: "Keep cover when music stops", kind: .toggle),
+        Field(key: "lockScreen", label: "Player on lock screen", kind: .toggle),
+        Field(key: "lyrics", label: "Lyrics", kind: .toggle),
+        Field(key: "lyricsStyle", label: "Style", kind: .choice(LyricsStyle.allCases.map(\.rawValue))),
+        Field(key: "lyricsSize", label: "Text size", kind: .slider(0.6...1.5)),
+        Field(key: "lyricsWeight", label: "Lettering", kind: .choice(LyricsWeight.allCases.map(\.rawValue))),
+        Field(key: "lyricsMotion", label: "Word motion", kind: .choice(LyricsMotion.allCases.map(\.rawValue))),
+        Field(key: "lyricsSpeed", label: "Word speed", kind: .slider(-1...1)),
+        Field(key: "lyricsLead", label: "Timing", kind: .slider(-1...1)),
+        Field(key: "motion", label: "Motion", kind: .choice(Motion.allCases.map(\.rawValue))),
+        Field(key: "travel", label: "Travel", kind: .slider(0...1)),
+        Field(key: "thickness", label: "Thickness", kind: .slider(4...60)),
+        Field(key: "glow", label: "Glow", kind: .slider(0...1)),
+        Field(key: "reactivity", label: "Beat strength", kind: .slider(0...1)),
+        Field(key: "ownColors", label: "Colours", kind: .toggle),
+        Field(key: "colorA", label: "First colour", kind: .color),
+        Field(key: "colorB", label: "Second colour", kind: .color),
+        Field(key: "aboveWindows", label: "Above windows", kind: .toggle),
+        Field(key: "keepAwake", label: "Keep screen awake while playing", kind: .toggle),
+        Field(key: "hiddenDisplays", label: "Displays", kind: .displays),
+    ]
+    static func field(_ key: String) -> Field { fields.first { $0.key == key }! }
+    static func label(_ key: String) -> String { field(key).label }
+    static func range(_ key: String) -> ClosedRange<Double> {
+        if case .slider(let r) = field(key).kind { return r }
+        return 0...1
+    }
+    static func clamp(_ key: String, _ v: Double) -> Double {
+        let r = range(key)
+        return v.isFinite ? min(r.upperBound, max(r.lowerBound, v)) : (defaults[key] as? Double ?? r.lowerBound)
+    }
+
+    private static let bools: [String: ReferenceWritableKeyPath<Settings, Bool>] = [
+        "enabled": \.enabled, "showCover": \.showCover, "onlineCovers": \.onlineCovers, "showTitle": \.showTitle, "keepCover": \.keepCover,
+        "lockScreen": \.lockScreen, "lyrics": \.lyrics, "ownColors": \.ownColors, "aboveWindows": \.aboveWindows, "keepAwake": \.keepAwake,
+    ]
+    private static let numbers: [String: ReferenceWritableKeyPath<Settings, Double>] = [
+        "brightness": \.brightness, "lyricsSize": \.lyricsSize, "lyricsSpeed": \.lyricsSpeed, "lyricsLead": \.lyricsLead,
+        "travel": \.travel, "thickness": \.thickness, "glow": \.glow, "reactivity": \.reactivity,
+    ]
+
+    /// A setting as Tidewall's messages carry it: a Bool, a number, a choice's word, a colour as "#rrggbb" (sRGB), or
+    /// the UUIDs of the displays it's switched off on.
+    func wire(_ key: String) -> Any? {
+        if let p = Settings.bools[key] { return self[keyPath: p] }
+        if let p = Settings.numbers[key] { return self[keyPath: p] }
+        switch key {
+        case "lyricsStyle": return lyricsStyle.rawValue
+        case "lyricsWeight": return lyricsWeight.rawValue
+        case "lyricsMotion": return lyricsMotion.rawValue
+        case "motion": return motion.rawValue
+        case "colorA": return Settings.hex(colorA)
+        case "colorB": return Settings.hex(colorB)
+        case "hiddenDisplays": return hiddenDisplays.sorted()
+        default: return nil
+        }
+    }
+
+    /// All of them, by key.
+    var wireValues: [String: Any] {
+        Dictionary(uniqueKeysWithValues: Settings.fields.compactMap { f in wire(f.key).map { (f.key, $0) } })
+    }
+
+    /// Changes one setting from a message, live (and saved, as every change is). A value of the wrong kind or an
+    /// unknown key is ignored (false); a number out of range is brought into it.
+    @discardableResult
+    func apply(_ key: String, _ value: Any) -> Bool {
+        guard let f = Settings.fields.first(where: { $0.key == key }) else { return false }
+        let isBool = (value as? NSNumber).map { CFGetTypeID($0) == CFBooleanGetTypeID() } ?? false
+        switch f.kind {
+        case .toggle:
+            guard isBool, let b = value as? Bool, let p = Settings.bools[key] else { return false }
+            self[keyPath: p] = b
+        case .slider:
+            guard !isBool, let n = (value as? NSNumber)?.doubleValue, n.isFinite, let p = Settings.numbers[key] else { return false }
+            self[keyPath: p] = Settings.clamp(key, n)
+        case .choice(let options):
+            guard let w = value as? String, options.contains(w) else { return false }
+            switch key {
+            case "lyricsStyle": lyricsStyle = LyricsStyle(rawValue: w)!
+            case "lyricsWeight": lyricsWeight = LyricsWeight(rawValue: w)!
+            case "lyricsMotion": lyricsMotion = LyricsMotion(rawValue: w)!
+            case "motion": motion = Motion(rawValue: w)!
+            default: return false
+            }
+        case .color:
+            guard let w = value as? String, let c = Settings.color(hex: w) else { return false }
+            if key == "colorA" { colorA = c } else { colorB = c }
+        case .displays:
+            guard let ids = value as? [String], ids.count <= 64, ids.allSatisfy({ !$0.isEmpty && $0.count <= 128 }) else { return false }
+            hiddenDisplays = Set(ids)
+        }
+        return true
+    }
+
+    /// "#rrggbb" in sRGB (colours outside it are brought to its edge).
+    static func hex(_ c: Color) -> String {
+        guard let n = NSColor(c).usingColorSpace(.sRGB) else { return "#ffffff" }
+        let v = [n.redComponent, n.greenComponent, n.blueComponent].map { Int((min(1, max(0, $0)) * 255).rounded()) }
+        return String(format: "#%02x%02x%02x", v[0], v[1], v[2])
+    }
+    static func color(hex: String) -> Color? {
+        let h = hex.lowercased()
+        guard h.count == 7, h.hasPrefix("#"), let v = UInt32(h.dropFirst(), radix: 16), h.dropFirst().allSatisfy(\.isHexDigit) else { return nil }
+        return Color(.sRGB, red: Double(v >> 16 & 255) / 255, green: Double(v >> 8 & 255) / 255, blue: Double(v & 255) / 255)
+    }
+    /// A colour default (stored as Display P3) as Tidewall reads it.
+    static func defaultHex(_ key: String) -> String {
+        let v = defaults[key] as? [Double] ?? [1, 1, 1]
+        return hex(Color(.displayP3, red: v[0], green: v[1], blue: v[2]))
     }
 }
 

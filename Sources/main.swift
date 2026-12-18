@@ -12,6 +12,7 @@ final class App: NSObject, NSApplicationDelegate {
     private var lock: LockScreen!
     private var item: NSStatusItem!
     private var dropdown: Dropdown!
+    private let addon = Addon()
     private var bag = Set<AnyCancellable>()
 
     func applicationDidFinishLaunching(_ n: Notification) {
@@ -36,6 +37,7 @@ final class App: NSObject, NSApplicationDelegate {
         item.button?.target = self
         item.button?.action = #selector(togglePanel)
         item.button?.sendAction(on: [.leftMouseDown, .rightMouseDown])
+        item.isVisible = true                           // (macOS remembers it hidden, from a run that Tidewall governed)
         let watch = AudioWatch(scene.audio)
         dropdown = Dropdown(Panel(scene: scene, audio: watch))
         dropdown.onShow = { watch.watch($0) }
@@ -50,6 +52,10 @@ final class App: NSObject, NSApplicationDelegate {
                 if let self { try? file?.write(contentsOf: Data((self.scene.snapshot + "\n").utf8)) }
             }
         }
+
+        addon.onGoverned = { [weak self] hidden in self?.item.isVisible = !hidden }
+        addon.onOpen = { [weak self] anchor in self?.openPanel(from: anchor) }
+        addon.start()
 
         let s = Settings.shared
         s.$enabled.combineLatest(s.$aboveWindows, s.$hiddenDisplays).removeDuplicates { $0 == $1 }
@@ -82,6 +88,17 @@ final class App: NSObject, NSApplicationDelegate {
 
     @objc private func togglePanel() {
         if let b = item.button { dropdown.toggle(from: b) }
+    }
+
+    /// Tidewall's "open": from its menu-bar button; without one, from the icon, or else under the pointer's screen top.
+    private func openPanel(from anchor: NSRect?) {
+        if let anchor { return dropdown.open(from: anchor) }
+        if item.isVisible, let b = item.button {
+            if !dropdown.isOpen { dropdown.toggle(from: b) }
+            return
+        }
+        let m = NSEvent.mouseLocation
+        dropdown.open(from: NSRect(x: m.x, y: m.y, width: 0, height: 0))
     }
 
     func applicationWillTerminate(_ n: Notification) {

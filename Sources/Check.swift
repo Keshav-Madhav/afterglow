@@ -23,6 +23,8 @@ import SwiftUI
 /// `Afterglow --check sound <seconds>` listens to this Mac's sound and prints what it hears.
 /// `Afterglow --check lettering <seconds> <out.png>` draws a made-up song's lyrics at that moment to a file, in the style
 /// and lettering of `-lyricsStyle`, `-lyricsSize`, `-lyricsWeight` and `-lyricsMotion` (nothing is saved).
+/// `Afterglow --check addon` is a pretend Tidewall: it starts a test copy (`-addonID testglow`, switched off, settings
+/// of its own), sends it hello, set and action, and reads its state back. Nothing is drawn; its icon shows for moments.
 /// `Afterglow --check move` moves made-up settings between two scratch domains as 1.1 moves them from local.afterglow.
 /// The offline checks keep their settings in a scratch domain (`app.afterglow.check`), never in yours.
 enum Check {
@@ -48,7 +50,8 @@ enum Check {
             case "sound": sound(Double(args.last ?? "") ?? 6)
             case "lettering": lettering(Array(args.dropFirst(2)))
             case "move": return move()
-            default: print("render | film | panel | buttons | settings | beats | song | notch | align | clicks | words | position | songs | lock | cover | sound | lettering | move"); return 2
+            case "addon": return try addon()
+            default: print("render | film | panel | buttons | settings | beats | song | notch | align | clicks | words | position | songs | lock | cover | sound | lettering | move | addon"); return 2
             }
             return 0
         } catch { print("failed: \(error)"); return 1 }
@@ -527,6 +530,173 @@ enum Check {
         say(SettingsMove.run(from: old, to: new, keys: keys) == 0 && UserDefaults(suiteName: new)!.double(forKey: "glow") == 0.7, "never over settings already there")
         clear()
         say(SettingsMove.run(from: old, to: new, keys: keys) == 0 && (UserDefaults.standard.persistentDomain(forName: new) ?? [:]).isEmpty, "nothing to move: nothing written")
+        return fails == 0 ? 0 : 1
+    }
+
+    /// Listens as Tidewall does, to one add-on's state.
+    private final class Ear: NSObject {
+        let id: String
+        private(set) var states: [[String: Any]] = []
+        init(_ id: String) {
+            self.id = id
+            super.init()
+            DistributedNotificationCenter.default().addObserver(self, selector: #selector(heard(_:)), name: Addon.Name.state, object: nil,
+                                                                suspensionBehavior: .deliverImmediately)
+        }
+        @objc private func heard(_ n: Notification) {
+            if let i = n.userInfo as? [String: Any], i["id"] as? String == id { states.append(i) }
+        }
+        /// The first state after the `since`th that `ok` accepts, waiting up to `seconds` for it.
+        func state(since: Int, within seconds: Double, _ ok: ([String: Any]) -> Bool = { _ in true }) -> [String: Any]? {
+            let end = Date().addingTimeInterval(seconds)
+            repeat {
+                if let s = states.dropFirst(since).first(where: ok) { return s }
+                RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+            } while Date() < end
+            return nil
+        }
+    }
+
+    private static func addon() throws -> Int32 {
+        let id = "testglow", domain = "app.afterglow.test-" + id, center = DistributedNotificationCenter.default()
+        precondition(id != "afterglow")
+        UserDefaults.standard.removePersistentDomain(forName: domain)
+        defer { UserDefaults.standard.removePersistentDomain(forName: domain) }
+        var fails = 0
+        func say(_ ok: Bool, _ what: String) { print(ok ? "PASS " : "FAIL ", what); fflush(stdout); if !ok { fails += 1 } }
+        func values(_ s: [String: Any]?) -> [String: Any] { s?["values"] as? [String: Any] ?? [:] }
+        func send(_ name: Notification.Name, _ info: [String: Any]) {
+            center.postNotificationName(name, object: nil, userInfo: info, deliverImmediately: true)
+        }
+        func set(_ key: String, _ value: Any, to: String = id) { send(Addon.Name.set, ["id": to, "key": key, "value": value]) }
+        let ear = Ear(id)
+        var said = ""
+        func launch() throws -> Process {
+            let p = Process(), out = Pipe()
+            p.executableURL = Bundle.main.executableURL
+            p.arguments = ["-addonID", id, "-enabled", "NO", "-helloTimeout", "4", "-ApplePersistenceIgnoreState", "YES"]
+            p.standardOutput = out
+            out.fileHandleForReading.readabilityHandler = { h in
+                let text = String(decoding: h.availableData, as: UTF8.self)
+                DispatchQueue.main.async { said += text }
+            }
+            try p.run()
+            return p
+        }
+        func pretendTidewall() throws -> Process {
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/bin/sleep")
+            p.arguments = ["120"]
+            try p.run()
+            return p
+        }
+        func hello(_ pid: Int32, _ mode: String?) {
+            send(Addon.Name.hello, ["pid": Int(pid), "menuBar": mode.map { [id: $0] } ?? [String: String]()])
+        }
+
+        // the manifest's keys, to compare the state with
+        guard let url = Bundle.main.url(forResource: "TidewallAddon", withExtension: "json"),
+              let m = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any] else { throw Failure("no manifest in the bundle") }
+        let items = ((m["sections"] as? [[String: Any]]) ?? []).flatMap { $0["items"] as? [[String: Any]] ?? [] }
+        let keys = Set(items.compactMap { $0["key"] as? String } + [(m["power"] as? [String: Any])?["key"] as? String ?? ""])
+
+        let app = try launch()
+        defer { if app.isRunning { app.terminate() } }
+        let first = ear.state(since: 0, within: 15)
+        say(first != nil, "a state at launch")
+        guard let first else { return 1 }
+        say(Set(first.keys) == ["id", "pid", "version", "values", "menuHidden"], "the state holds id, pid, version, values and menuHidden, nothing else")
+        say((first["pid"] as? NSNumber)?.int32Value == app.processIdentifier && first["version"] as? String == Addon.version && first["menuHidden"] as? Bool == false,
+            "its pid and version (\(first["version"] ?? "?")), and its icon shows")
+        let v = values(first)
+        say(Set(v.keys) == keys, "values name exactly the manifest's keys (\(v.count))")
+        say(v.values.allSatisfy { PropertyListSerialization.propertyList($0, isValidFor: .binary) }, "every value is a property-list value")
+        say([v["colorA"], v["colorB"]].allSatisfy { ($0 as? String)?.range(of: "^#[0-9a-f]{6}$", options: .regularExpression) != nil }, "colours as #rrggbb: \(v["colorA"] ?? "?"), \(v["colorB"] ?? "?")")
+        say(v["hiddenDisplays"] is [String] && v["enabled"] as? Bool == false && v["glow"] as? Double == 0.6, "displays as strings; switched off by its launch argument; defaults")
+
+        var tidewall = try pretendTidewall()
+        defer { if tidewall.isRunning { tidewall.terminate() } }
+        var n = ear.states.count
+        hello(tidewall.processIdentifier, "tidewall")
+        say(ear.state(since: n, within: 3) { $0["menuHidden"] as? Bool == true } != nil, "hello with \"tidewall\": the icon hides")
+
+        func check(_ what: String, _ key: String, _ value: Any, _ ok: @escaping (Any?) -> Bool) {
+            let n = ear.states.count
+            set(key, value)
+            let s = ear.state(since: n, within: 3)
+            let now = values(s)[key].map { ($0 as? [String]).map { "[\($0.joined(separator: ", "))]" } ?? "\($0)" } ?? "missing"
+            say(s != nil && ok(values(s)[key]), "\(what): \(key) is \(now)")
+        }
+        check("set a number", "glow", 0.25) { $0 as? Double == 0.25 }
+        check("too big: brought into range", "thickness", 500) { $0 as? Double == 60 }
+        check("a switch's value for a number: ignored", "thickness", true) { $0 as? Double == 60 }
+        check("a word for a switch: ignored", "showTitle", "yes") { $0 as? Bool == true }
+        check("set a switch", "showTitle", false) { $0 as? Bool == false }
+        check("set a choice", "lyricsStyle", "Path") { $0 as? String == "Path" }
+        check("a choice it doesn't have: ignored", "lyricsStyle", "Disco") { $0 as? String == "Path" }
+        check("set a colour", "colorA", "#12AB34") { $0 as? String == "#12ab34" }
+        check("not a colour: ignored", "colorA", "red") { $0 as? String == "#12ab34" }
+        check("set a choice whose values are true/false", "ownColors", true) { $0 as? Bool == true }
+        check("set displays", "hiddenDisplays", ["TEST-DISPLAY-1"]) { $0 as? [String] == ["TEST-DISPLAY-1"] }
+        check("displays that aren't strings: ignored", "hiddenDisplays", [1, 2]) { $0 as? [String] == ["TEST-DISPLAY-1"] }
+        n = ear.states.count
+        set("nope", 1)
+        say(ear.state(since: n, within: 3).map { values($0)["nope"] == nil && values($0).count == keys.count } ?? false, "an unknown key: ignored")
+        n = ear.states.count
+        set("glow", 0.9, to: "otherglow")
+        say(ear.state(since: n, within: 1) == nil && values(ear.states.last)["glow"] as? Double == 0.25, "a set for another add-on: not taken")
+
+        n = ear.states.count
+        let t0 = Date()
+        tidewall.terminate()
+        let back = ear.state(since: n, within: 3) { $0["menuHidden"] as? Bool == false }
+        say(back != nil, String(format: "Tidewall quits: the icon is back in %.2f s", Date().timeIntervalSince(t0)))
+
+        tidewall = try pretendTidewall()
+        n = ear.states.count
+        hello(tidewall.processIdentifier, "both")
+        say(ear.state(since: n, within: 3).map { $0["menuHidden"] as? Bool == false } ?? false, "hello with \"both\": the icon stays")
+        n = ear.states.count
+        hello(tidewall.processIdentifier, nil)
+        say(ear.state(since: n, within: 3).map { $0["menuHidden"] as? Bool == false } ?? false, "hello that doesn't name it: the icon stays")
+        n = ear.states.count
+        hello(tidewall.processIdentifier, "tidewall")
+        say(ear.state(since: n, within: 3).map { $0["menuHidden"] as? Bool == true } ?? false, "hello with \"tidewall\" again: hidden")
+        n = ear.states.count
+        let t1 = Date()
+        let silent = ear.state(since: n, within: 8) { $0["menuHidden"] as? Bool == false }
+        say(silent != nil, String(format: "no hello for the timeout (4 s here, 150 s really): the icon is back after %.1f s", Date().timeIntervalSince(t1)))
+        tidewall.terminate()
+        tidewall.waitUntilExit()
+        n = ear.states.count
+        hello(tidewall.processIdentifier, "tidewall")
+        say(ear.state(since: n, within: 3).map { $0["menuHidden"] as? Bool == false } ?? false, "hello from a Tidewall that's gone: the icon stays")
+
+        send(Addon.Name.action, ["id": id, "action": "checkUpdate"])
+        RunLoop.main.run(until: Date().addingTimeInterval(0.8))
+        say(said.contains("[addon] action checkUpdate"), "the checkUpdate action arrives")
+        send(Addon.Name.action, ["id": id, "action": "quit"])
+        let end = Date().addingTimeInterval(5)
+        while app.isRunning && Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+        say(!app.isRunning, "the quit action quits it")
+
+        let again = try launch()
+        defer { if again.isRunning { again.terminate() } }
+        n = ear.states.count
+        let v2 = values(ear.state(since: n, within: 15))
+        say(v2["glow"] as? Double == 0.25 && v2["thickness"] as? Double == 60 && v2["lyricsStyle"] as? String == "Path" && v2["colorA"] as? String == "#12ab34",
+            "started again: the settings Tidewall changed were saved")
+        send(Addon.Name.action, ["id": id, "action": "quit"])
+        let end2 = Date().addingTimeInterval(5)
+        while again.isRunning && Date() < end2 { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+
+        // offline: Tidewall's anchor, and where the panel hangs from it
+        say(Addon.rect([10, 20, 30, 24] as [NSNumber]) == NSRect(x: 10, y: 20, width: 30, height: 24) && Addon.rect(["a"]) == nil
+            && Addon.rect([1, 2, -3, 4] as [NSNumber]) == nil && Addon.rect([1, 2, 3] as [NSNumber]) == nil, "anchors are read, and nonsense is not")
+        let area = NSRect(x: 0, y: 0, width: 1512, height: 949), size = CGSize(width: 300, height: 400)
+        let under = Dropdown.frame(size: size, under: NSRect(x: 1200, y: 949, width: 30, height: 33), in: area)
+        let edge = Dropdown.frame(size: size, under: NSRect(x: 1490, y: 949, width: 22, height: 33), in: area)
+        say(under.midX == 1215 && under.maxY == 943 && edge.maxX == 1506, "the panel drops centred under the anchor, and stays on screen")
         return fails == 0 ? 0 : 1
     }
 }

@@ -6,6 +6,7 @@ import SwiftUI
 final class Dropdown {
     private let panel = KeyPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
     private weak var button: NSStatusBarButton?
+    private var anchor = NSRect.zero                    // what it hangs from: the icon, or Tidewall's menu-bar button
     private var monitors: [Any] = [], closedAt = 0.0
     private var size = CGSize(width: 290, height: 560)
     private(set) var isOpen = false
@@ -46,13 +47,31 @@ final class Dropdown {
     func toggle(from b: NSStatusBarButton) {
         // The click that closes the panel by landing outside it can be the click on the icon itself.
         if isOpen || CACurrentMediaTime() - closedAt < 0.25 { return close() }
+        guard let w = b.window else { return }
         button = b
+        show(from: w.frame)
+        b.highlight(true)
+    }
+
+    /// Opened from elsewhere (Tidewall's menu): drops from that rect, in screen coordinates, as if from the icon. If it
+    /// is open already, it moves there.
+    func open(from rect: NSRect) {
+        button?.highlight(false)
+        button = nil
+        if isOpen {
+            anchor = rect
+            return place()
+        }
+        show(from: rect)
+    }
+
+    private func show(from rect: NSRect) {
+        anchor = rect
         isOpen = true
         onShow?(true)
         place()
         panel.alphaValue = 0
         panel.makeKeyAndOrderFront(nil)
-        b.highlight(true)
         NSAnimationContext.runAnimationGroup { $0.duration = 0.12; panel.animator().alphaValue = 1 }
         let clicks: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
         monitors = [NSEvent.addGlobalMonitorForEvents(matching: clicks) { [weak self] _ in self?.close() }].compactMap { $0 }
@@ -71,14 +90,19 @@ final class Dropdown {
         }
     }
 
-    /// Centred under the icon, just below the menu bar, and always fully on screen.
     private func place() {
-        guard let w = button?.window, let screen = w.screen ?? NSScreen.main else { return }
-        let area = screen.visibleFrame, gap: CGFloat = 6
-        let height = min(size.height, area.height - gap * 2)
-        let x = min(max(w.frame.midX - size.width / 2, area.minX + gap), area.maxX - size.width - gap)
-        panel.setFrame(NSRect(x: x.rounded(), y: (area.maxY - gap - height).rounded(), width: size.width, height: height), display: true)
+        let middle = NSPoint(x: anchor.midX, y: anchor.midY)
+        guard let screen = NSScreen.screens.first(where: { NSMouseInRect(middle, $0.frame, false) }) ?? NSScreen.main else { return }
+        panel.setFrame(Dropdown.frame(size: size, under: anchor, in: screen.visibleFrame), display: true)
         panel.invalidateShadow()
+    }
+
+    /// Centred under what it hangs from, just below the menu bar, and always fully on screen.
+    static func frame(size: CGSize, under anchor: NSRect, in area: NSRect) -> NSRect {
+        let gap: CGFloat = 6
+        let height = min(size.height, area.height - gap * 2)
+        let x = min(max(anchor.midX - size.width / 2, area.minX + gap), area.maxX - size.width - gap)
+        return NSRect(x: x.rounded(), y: (area.maxY - gap - height).rounded(), width: size.width, height: height)
     }
 
     private final class KeyPanel: NSPanel {

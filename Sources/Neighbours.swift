@@ -29,6 +29,7 @@ final class CoverNotice {
     }
 
     private func post() {
+        guard !Addon.isTestCopy else { return }                // (a test copy must never rest the real Tidewall)
         DistributedNotificationCenter.default().postNotificationName(CoverNotice.name, object: nil,
             userInfo: ["displays": sent.map { NSNumber(value: $0) }, "for": 25], deliverImmediately: true)
     }
