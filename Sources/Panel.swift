@@ -55,6 +55,13 @@ struct Panel: View {
     static let popup: CGFloat = 104                 // every pop-up menu
     /// A name that can't be changed now: still legible (about 3:1), only quieter.
     static let dimmed = Color.primary.opacity(0.55)
+    /// Secondary text: visibly quieter than a name (black or white at 85%) and still 4.5:1 or better on the panel and its
+    /// wells, light and dark. (The system's secondary is about 3.9:1 on the light panel.) Measured on --check shots.
+    static let quiet = Color(nsColor: NSColor(name: nil) { a in
+        a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(white: 1, alpha: 0.62) : NSColor(white: 0, alpha: 0.6)
+    })
+    /// Secondary text in a row that can't be changed now: dimmed with its name.
+    static let quieter = Color.primary.opacity(0.38)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -71,7 +78,7 @@ struct Panel: View {
                             PopUp(label: Settings.label("lyrics"), items: [("Off", "Off", "No lyrics."), ("-", "", nil)]
                                   + LyricsStyle.allCases.map { ($0.rawValue, $0.rawValue, $0.about) }, selection: lyricsChoice)
                         } else {
-                            Text("Needs \(Settings.label("showCover"))").font(.system(size: 11.5)).foregroundStyle(.secondary).lineLimit(1).fixedSize()
+                            Text("Needs \(Settings.label("showCover"))").font(.system(size: 11.5)).foregroundStyle(Panel.quiet).lineLimit(1).fixedSize()
                         }
                     } content: { lyricsRows }
                     FoldRow(title: Settings.label("motion"), help: Settings.help("motion"), open: unfolded == .light, flip: { flip(.light) }) {
@@ -123,18 +130,20 @@ struct Panel: View {
                 Toggle(Settings.label("enabled"), isOn: $settings.enabled).toggleStyle(.switch).labelsHidden().help(Settings.help("enabled"))
             }
             HStack(spacing: 10) {
+                // (switched off, no artwork is loaded: a picture is shown only if it's this song's)
+                let art = idle ? nil : scene.caption.name == scene.track.name ? scene.thumbnail : nil
                 Group {
-                    if !off, let t = scene.thumbnail { Image(nsImage: t).resizable().scaledToFill() }
+                    if let art { Image(nsImage: art).resizable().scaledToFill().saturation(off ? 0 : 1).opacity(off ? 0.55 : 1) }
                     else {
-                        Image(systemName: off ? "inset.filled.rectangle" : "music.note").font(.system(size: 15, weight: .medium))
-                            .foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity).background(.quaternary)
+                        Image(systemName: off && idle ? "inset.filled.rectangle" : "music.note").font(.system(size: 15, weight: .medium))
+                            .foregroundStyle(Panel.quiet).frame(maxWidth: .infinity, maxHeight: .infinity).background(.quaternary)
                     }
                 }
                 .frame(width: 40, height: 40).clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
                 .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(off ? "Afterglow is off" : idle ? "Nothing playing" : scene.track.title).font(.system(size: 13, weight: .medium))
-                    Text(off ? "Nothing is drawn." : idle ? "Play music in any app." : scene.track.artist).font(.system(size: 11.5)).foregroundStyle(.secondary)
+                    Text(!idle ? scene.track.title : off ? "Afterglow is off" : "Nothing playing").font(.system(size: 13, weight: .medium))
+                    Text(!idle ? scene.track.artist : off ? "Nothing is drawn." : "Play music in any app.").font(.system(size: 11.5)).foregroundStyle(Panel.quiet)
                 }
                 .lineLimit(1)
                 .accessibilityElement(children: .combine)
@@ -165,8 +174,8 @@ struct Panel: View {
                 if let silent {
                     Note(icon: "speaker.slash.fill", tint: .orange, fill: Color.orange.opacity(0.1)) {
                         Text("The light can’t hear your music").font(.system(size: 12, weight: .semibold))
-                        Text("Allow it in System Audio Recording Only.").font(.system(size: 11.5)).foregroundStyle(.secondary).lineLimit(1)
-                            .help(silent)
+                        Text("Turn on Afterglow in Privacy & Security → System Audio Recording Only.").font(.system(size: 11.5))
+                            .foregroundStyle(Panel.quiet).fixedSize(horizontal: false, vertical: true)
                     } buttons: {
                         Button("Open Privacy Settings") {
                             NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!)
@@ -178,7 +187,8 @@ struct Panel: View {
                 if moved {
                     Note(icon: "menubar.rectangle", tint: .accentColor, fill: Color.accentColor.opacity(0.08), close: { settings.governedNoteSeen = true }) {
                         Text("Now in Tidewall’s menu").font(.system(size: 12, weight: .semibold))
-                        Text("Its icon hides while Tidewall runs.").font(.system(size: 11.5)).foregroundStyle(.secondary).lineLimit(1)
+                        Text("Afterglow’s own icon hides\nwhile Tidewall runs.").font(.system(size: 11.5)).foregroundStyle(Panel.quiet)
+                            .fixedSize(horizontal: false, vertical: true)
                     } buttons: {
                         Button("Keep Both Icons…") {
                             settings.governedNoteSeen = true
@@ -208,7 +218,8 @@ struct Panel: View {
     }
 
     @ViewBuilder private var lyricsRows: some View {
-        Caption(settings.lyrics ? settings.lyricsStyle.about : "Lyrics are off.").help(Settings.help("lyrics"))
+        Caption(!settings.showCover ? "Needs \(Settings.label("showCover")): switch it on above." : settings.lyrics ? settings.lyricsStyle.about : "Lyrics are off.")
+            .help(Settings.help("lyrics"))
         Group {
             sliderRow("lyricsSize", $settings.lyricsSize)
             popupRow("lyricsWeight", LyricsWeight.allCases.map(\.rawValue),
@@ -219,6 +230,7 @@ struct Panel: View {
             sliderRow("lyricsLead", $settings.lyricsLead)
         }
         .disabled(!settings.showCover || !settings.lyrics)
+        Caption("Sends each song’s title, artist, album and length to lrclib.net.", lines: 2).help(Settings.help("lyrics"))
     }
 
     @ViewBuilder private var lightRows: some View {
@@ -260,7 +272,7 @@ struct Panel: View {
         }
         let shown = screens()
         if shown.count > 1 {
-            Text(Settings.label("hiddenDisplays")).font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
+            Text(Settings.label("hiddenDisplays")).font(.system(size: 11, weight: .semibold)).foregroundStyle(Panel.quiet)
                 .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 6).padding(.bottom, 1)
                 .help(Settings.help("hiddenDisplays"))
                 .accessibilityAddTraits(.isHeader)
@@ -374,7 +386,7 @@ private struct FoldRow<Trailing: View, Content: View>: View {
                 trailing.padding(.leading, 8)
                 Button(action: flip) {
                     Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(enabled ? AnyShapeStyle(.secondary) : AnyShapeStyle(Panel.dimmed))
+                        .foregroundStyle(enabled ? AnyShapeStyle(Panel.quiet) : AnyShapeStyle(Panel.dimmed))
                         .rotationEffect(.degrees(open ? 90 : 0)).animation(.easeOut(duration: 0.15), value: open)
                         .frame(width: Panel.chevron, height: 30).contentShape(Rectangle())
                 }
@@ -416,9 +428,10 @@ private struct Name: View {
 /// A line of explanation inside a fold.
 private struct Caption: View {
     let text: String
-    init(_ text: String) { self.text = text }
+    var lines = 1
+    init(_ text: String, lines: Int = 1) { (self.text, self.lines) = (text, lines) }
     var body: some View {
-        Text(text).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+        Text(text).font(.system(size: 11)).foregroundStyle(Panel.quiet).lineLimit(lines).fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 4)
     }
 }
@@ -451,7 +464,7 @@ private struct SliderRow: View {
                 Name(text: Settings.label(key)).frame(width: 80, alignment: .leading)
                 Slider(value: $value, in: Settings.range(key)) { Text(Settings.label(key)) }.labelsHidden()
                     .accessibilityValue(Text(Panel.spoken(key, value)))
-                Text(Panel.caption(key, value)).font(.system(size: 11)).monospacedDigit().foregroundStyle(.secondary)
+                Text(Panel.caption(key, value)).font(.system(size: 11)).monospacedDigit().foregroundStyle(enabled ? Panel.quiet : Panel.quieter)
                     .lineLimit(1).frame(width: 60, alignment: .trailing).accessibilityHidden(true)
             }
             .frame(height: 26)
@@ -461,7 +474,7 @@ private struct SliderRow: View {
                     Spacer(minLength: 4)
                     Text(ends.1).fixedSize()
                 }
-                .font(.system(size: 10)).foregroundStyle(.secondary)
+                .font(.system(size: 10)).foregroundStyle(enabled ? Panel.quiet : Panel.quieter)
                 .padding(.leading, 88).padding(.top, -6).padding(.bottom, 2)   // (from the slider's start to the line every control ends on)
                 .accessibilityHidden(true)
             }
@@ -487,7 +500,7 @@ private struct Note<Content: View, Buttons: View>: View {
                 Spacer(minLength: 0)
                 if let close {
                     Button(action: close) {
-                        Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(.secondary).frame(width: 24, height: 24).contentShape(Rectangle())
+                        Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(Panel.quiet).frame(width: 24, height: 24).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain).padding(.top, -5).padding(.trailing, -6)
                     .accessibilityLabel("Dismiss").help("Dismiss")
@@ -601,7 +614,7 @@ private struct MenuItem: View {
             HStack(spacing: 6) {
                 Text(title).foregroundStyle(enabled ? Color.primary : Panel.dimmed)
                 Spacer(minLength: 8)
-                if let shortcut { Text(shortcut).foregroundStyle(.secondary) }
+                if let shortcut { Text(shortcut).foregroundStyle(Panel.quiet) }
             }
             .padding(.horizontal, Panel.margin - Panel.inset)
             .frame(height: 24)
@@ -664,7 +677,7 @@ private struct Advert: View {
                 Image(systemName: "arrow.up.right").font(.system(size: 8.5, weight: .semibold))
             }
             .font(.system(size: 11))
-            .foregroundStyle(hover ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
+            .foregroundStyle(hover ? AnyShapeStyle(.primary) : AnyShapeStyle(Panel.quiet))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
