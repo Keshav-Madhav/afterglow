@@ -73,7 +73,8 @@ show isn't drawn again (a Still picture while lyrics are sung over it).
   - Lyrics (`Lyrics.swift`): title, artist, album and length go to lrclib.net, a free community database. It times
     lines; the words inside a line are estimated: spread over most of it, with the last word held. *Word speed* in the menu changes that. It often has a song many times over, some timed to another
     recording, so the timing most versions agree on is used.
-- **Apple's upscaler model**, which macOS downloads once. It redraws covers that have no large original, on this Mac.
+- **Apple's upscaler model**, which macOS downloads once. It redraws covers that have no large original, on this Mac
+  (macOS keeps its compiled copy in `~/Library/Caches/local.afterglow`).
 
 ## Parts
 
@@ -116,4 +117,5 @@ Testing and the rules a change has to keep are in [CONTRIBUTING.md](CONTRIBUTING
 
 ## Remove
 
-Quit it from its panel, delete `~/Applications/Afterglow.app`, and run `defaults delete local.afterglow`.
+Quit it from its panel, delete `~/Applications/Afterglow.app` and `~/Library/Caches/local.afterglow`, and run
+`defaults delete local.afterglow`. If you turned on Open at login, turn it off in the panel first.
