@@ -58,8 +58,8 @@
     ] },
     { "title": "More", "items": [
       { "key": "keepAwake", "type": "toggle", "label": "Keep screen awake while playing", "help": "Your display doesn’t dim or sleep while music plays.", "default": false },
-      { "key": "fullscreenLayout", "type": "choice", "label": "Full screen layout", "help": "How Full Screen shows the song: Cinematic (big lyrics, controls floating below), Split (the cover beside the lyrics) or Minimal (only the lyrics).",
-        "options": ["Cinematic", "Split", "Minimal"], "default": "Cinematic" },
+      { "key": "fullscreenLayout", "type": "choice", "label": "Full screen layout", "help": "How Full Screen shows the song: Cinematic (controls floating below), Glass (glass controls along the bottom), Clock (the lock screen’s look), Split (the cover beside the lyrics) or Minimal (only the lyrics).",
+        "options": ["Cinematic", "Glass", "Clock", "Split", "Minimal"], "default": "Cinematic" },
       { "key": "autoUpdate", "type": "toggle", "label": "Check for updates automatically", "help": "Looks for a new version on GitHub at launch and every 6 hours, and installs it while you’re away. Off: only when you ask.", "default": true }
     ] },
     { "title": "Displays", "items": [

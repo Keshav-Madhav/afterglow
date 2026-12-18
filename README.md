@@ -57,9 +57,11 @@ or Fade, where words simply fade in), for every style at once.
 desktop draws it, the lyrics, the light round the edge and the notch, the song's name and its controls (play or pause,
 previous and next, where the song is, which you can drag when the player lets it be moved, and the lyrics' style). It
 opens on the display with the pointer. The controls and the pointer go after 2.5 s of stillness and come back when you
-move the mouse. Space plays or pauses, ← and → skip, L turns the lyrics on or off, Esc or F leaves. Three layouts, under
-More: Cinematic (big lyrics, the song bottom left, controls floating below), Split (the cover and the song on the left,
-the lyrics on the right) and Minimal (only the lyrics; the rest comes with the pointer). While it's up the desktop under
+move the mouse. Space plays or pauses, ← and → skip, L turns the lyrics on or off, Esc or F leaves. Five layouts, under
+More: Cinematic (big lyrics, the song bottom left, controls floating below), Glass (the song, playback and the lyrics'
+style in three mirrored pieces of glass along the bottom), Clock (the lock screen's look spread out: the time above, the
+song, playback and volume below), Split (the cover and the song on the left, the lyrics on the right) and Minimal (only
+the lyrics; the rest comes with the pointer). While it's up the desktop under
 it rests, the display stays awake while music plays, and with nothing playing it says so, quietly.
 
 While the Mac is locked it shows the cover, the light, lyrics, a clock and a small player. Touch the Mac and

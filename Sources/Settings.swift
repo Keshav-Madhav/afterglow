@@ -62,11 +62,13 @@ enum LyricsWeight: String, CaseIterable, Identifiable {
 
 /// How Full Screen lays itself out. All three show the cover and the light exactly as the desktop does.
 enum FullScreenLayout: String, CaseIterable, Identifiable {
-    case cinematic = "Cinematic", split = "Split", minimal = "Minimal"
+    case cinematic = "Cinematic", glass = "Glass", clock = "Clock", split = "Split", minimal = "Minimal"
     var id: String { rawValue }
     var about: String {
         switch self {
         case .cinematic: return "Big lyrics in the middle, the song at the bottom left, controls floating below."
+        case .glass: return "Big lyrics in the middle; the song, its playback and the lyrics’ style in three glass pieces along the bottom, mirrored."
+        case .clock: return "The lock screen’s look, spread out: the time above, the song, playback and volume along the bottom."
         case .split: return "The cover and the song on the left, the lyrics on the right."
         case .minimal: return "Only the lyrics: the song and its controls come with the pointer."
         }
@@ -228,7 +230,7 @@ extension Settings {
         Field(key: "aboveWindows", label: "Above windows", kind: .toggle, help: "The light runs round the screen edge over your windows. Off: behind them, on the desktop."),
         Field(key: "keepAwake", label: "Keep screen awake while playing", kind: .toggle, help: "Your display doesn’t dim or sleep while music plays."),
         Field(key: "fullscreenLayout", label: "Full screen layout", kind: .choice(FullScreenLayout.allCases.map(\.rawValue)),
-              help: "How Full Screen shows the song: Cinematic (big lyrics, controls floating below), Split (the cover beside the lyrics) or Minimal (only the lyrics)."),
+              help: "How Full Screen shows the song: Cinematic (controls floating below), Glass (glass controls along the bottom), Clock (the lock screen’s look), Split (the cover beside the lyrics) or Minimal (only the lyrics)."),
         Field(key: "autoUpdate", label: "Check for updates automatically", kind: .toggle,
               help: "Looks for a new version on GitHub at launch and every 6 hours, and installs it while you’re away. Off: only when you ask."),
         Field(key: "hiddenDisplays", label: "Displays", kind: .displays, help: "Afterglow draws only on the displays switched on here."),

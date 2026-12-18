@@ -1250,6 +1250,12 @@ enum Check {
         fs.control(.seek(100))
         say(asked == [.seek(100)] && abs(fs.shownPosition() - 100) < 0.3, "a seek is passed on, and the line stands there until the player says where it went")
 
+        // layouts with several groups of controls (Glass, Clock): from one to the next is not leaving them
+        fs.hover("left", true); fs.hover("middle", true); fs.hover("left", false)
+        let stays = fs.overControls
+        fs.hover("middle", false)
+        say(stays && !fs.overControls, "from one group of controls to the next never counts as leaving them; leaving the last one does")
+
         // the ways out
         press(w, 3, "f")
         wait(0.5)
@@ -1334,6 +1340,8 @@ enum Check {
             return CGContext(data: &px, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpace(name: CGColorSpace.displayP3)!, bitmapInfo: info)!.makeImage()!
         }
         func write(_ name: String, _ scene: Scene, _ fs: FullScreen) throws {
+            let back = background(scene)
+            fs.backdrop = (back, CGFloat(scale))                // (glass is drawn from it: macOS draws none off screen)
             let top: CGImage? = MainActor.assumeIsolated {
                 let ir = ImageRenderer(content: FullScreenView(fs: fs, scene: scene, size: size))
                 ir.scale = CGFloat(scale)
@@ -1344,7 +1352,7 @@ enum Check {
                               bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
             c.setFillColor(CGColor(gray: 0, alpha: 1))           // the window's own black, under the scene
             c.fill(all)
-            c.draw(background(scene), in: all)
+            c.draw(back, in: all)
             if let top { c.draw(top, in: all) } else { print("FAIL  no controls drawn for \(name)") }
             let url = URL(fileURLWithPath: dir).appendingPathComponent(name + ".jpg")
             guard let image = c.makeImage(), let d = CGImageDestinationCreateWithURL(url as CFURL, "public.jpeg" as CFString, 1, nil) else { throw Failure("can't write \(name)") }
@@ -1368,14 +1376,21 @@ enum Check {
             (name: "light", track: Track(title: "Salt and Honey", artist: lightArtist, album: light.name, artKey: "made-light", playing: true, length: 251, at: 72, when: now, canSeek: true),
              art: paleData, brightness: 1.0, note: String(format: "a light cover: the lightest made one (album “%@”) lightened 2 EV, %.0f%% light, at full brightness", light.name, luminance(paleData) * 100)),
         ]
-        let layouts: [(FullScreenLayout, String)] = [(.cinematic, "A"), (.split, "B"), (.minimal, "C")]
+        // which layouts (-layouts Glass,Clock), each with its letter on the contact page
+        let letters: [FullScreenLayout: String] = [.cinematic: "A", .glass: "A2", .clock: "A3", .split: "B", .minimal: "C"]
+        let chosen = (UserDefaults.standard.string(forKey: "layouts")?.split(separator: ",").compactMap { FullScreenLayout(rawValue: String($0)) }).flatMap { $0.isEmpty ? nil : $0 }
+            ?? FullScreenLayout.allCases
+        let layouts = chosen.map { ($0, letters[$0] ?? "?") }
+        // a fixed moment for the clock (Friday 18 December, 9:41) and the volume: nothing of this Mac's
+        let fixed = DateComponents(calendar: Calendar(identifier: .gregorian), timeZone: .current, year: 2026, month: 12, day: 18, hour: 9, minute: 41).date
         var drawn: [String: String] = [:]                       // file: what it shows
         for v in covers {
             s.brightness = v.brightness
             let (scene, fs) = stage(v.track, v.art)
+            (fs.fixedNow, fs.volume, fs.setVolume) = (fixed, { 0.62 }, { _ in })
             for (layout, letter) in layouts {
                 s.fullscreenLayout = layout
-                for shown in v.name == "dark" ? [true, false] : [true] {
+                for shown in [true, false] {
                     fs.pretend(controls: shown)
                     let file = "\(letter)-\(v.name)-\(shown ? "controls" : "still")"
                     try write(file, scene, fs)
@@ -1385,36 +1400,40 @@ enum Check {
         }
         s.brightness = 0.85
         let (idle, idleFS) = stage(Track(), nil)
-        s.fullscreenLayout = .cinematic
+        s.fullscreenLayout = layouts.first?.0 ?? .cinematic
         idleFS.pretend(controls: true)
         try write("idle", idle, idleFS)
         drawn["idle"] = "Nothing playing (the same in every layout), controls shown"
 
         // the contact page
         let pick = UserDefaults.standard.string(forKey: "pick"), why = UserDefaults.standard.string(forKey: "why")
-        var html = "<!doctype html><meta charset=utf-8><title>Afterglow Full Screen: three layouts</title><style>"
+        let title = UserDefaults.standard.string(forKey: "title") ?? "Afterglow Full Screen: its layouts"
+        var html = "<!doctype html><meta charset=utf-8><title>\(title)</title><style>"
             + "body{font:14px -apple-system,system-ui;margin:28px;background:#141416;color:#e8e6e3}h1{font-size:22px;margin:0 0 6px}"
             + "p{max-width:980px;line-height:1.45;color:#bdbab5}.pick{background:#2a2433;border:1px solid #6b4fa8;border-radius:10px;padding:12px 16px;color:#f1ecff;max-width:980px}"
             + "h2{font-size:18px;margin:34px 0 4px}h2 b{display:inline-block;width:28px;height:28px;line-height:28px;text-align:center;border-radius:6px;background:#e8e6e3;color:#141416;margin-right:8px}"
-            + ".row{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:10px}figure{margin:0}img{width:100%;display:block;border-radius:6px}"
+            + ".row{display:grid;grid-template-columns:repeat(2,1fr);gap:14px;margin-top:10px;max-width:1700px}figure{margin:0}img{width:100%;display:block;border-radius:6px}"
             + "figcaption{font-size:12px;color:#9c9893;margin-top:5px}a{color:inherit}"
             + ".strip{border-collapse:separate;border-spacing:8px;margin-top:6px}.strip th{font-weight:600;color:#bdbab5;text-align:left;font-size:12px;white-space:nowrap}"
             + ".strip td{width:22%}.strip img{border-radius:4px}</style>"
-            + "<h1>Afterglow Full Screen: three layouts</h1><p>Drawn by <code>Afterglow --check fullscreen-shots</code> at 2560×1600 (a 1280×800 pt display at 2×): "
+            + "<h1>\(title)</h1><p>Drawn by <code>Afterglow --check fullscreen-shots</code> at 2560×1600 (a 1280×800 pt display at 2×): "
             + "the background is the real renderer's frame, exactly as the desktop draws it; the lyrics, the song and the controls are Full Screen's own views. "
             + "Nothing real: covers made on this Mac (MadeCover) for invented songs and artists, and invented lyric lines, in the Words style a moment into the second line. "
             + "The controls are white on the picture in every layout (they don't follow light or dark mode), so “light and dark” here means a dark cover and a light one. "
-            + "MadeCover only makes dusks, so the light one is a made cover lightened by 2 EV, standing in for the white covers real albums often have. Click any picture for full size.</p>"
+            + "MadeCover only makes dusks, so the light one is a made cover lightened by 2 EV, standing in for the white covers real albums often have. "
+            + "The clock shows a fixed time (Friday 18 December, 9:41) and the volume a fixed level. Glass: macOS draws no glass or material in a window off screen, "
+            + "so in these pictures it's drawn from the picture behind it (blurred, a little darkened, lit at the rim); on screen it's the system's own Liquid Glass "
+            + "(macOS 26 and later) or its frosted material (macOS 15). Click any picture for full size.</p>"
         if let pick, let why { html += "<p class=pick><b>My pick: \(pick).</b> \(why)</p>" }
         for (layout, letter) in layouts {
             html += "<h2><b>\(letter)</b>\(layout.rawValue)</h2><p>\(layout.about)</p><div class=row>"
-            for file in ["\(letter)-dark-controls", "\(letter)-dark-still", "\(letter)-light-controls"] {
+            for file in ["\(letter)-dark-controls", "\(letter)-dark-still", "\(letter)-light-controls", "\(letter)-light-still"] {
                 html += "<figure><a href=\"\(file).jpg\"><img src=\"\(file).jpg\" alt=\"\(drawn[file] ?? file)\"></a><figcaption>\(drawn[file] ?? file)</figcaption></figure>"
             }
             html += "</div>"
         }
         html += "<h2>Nothing playing</h2><div class=row><figure><a href=\"idle.jpg\"><img src=\"idle.jpg\" alt=\"Nothing playing\"></a><figcaption>\(drawn["idle"] ?? "")</figcaption></figure></div>"
-        html += try colourStrip(dir, renderer: r)
+        if UserDefaults.standard.object(forKey: "strip") == nil || UserDefaults.standard.bool(forKey: "strip") { html += try colourStrip(dir, renderer: r) }
         try html.write(toFile: (dir as NSString).appendingPathComponent("index.html"), atomically: true, encoding: .utf8)
         print("wrote index.html")
     }

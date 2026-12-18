@@ -26,6 +26,19 @@ final class FullScreen: NSObject, ObservableObject {
     @Published private(set) var toast: String?
     /// The pointer is over the controls (they stay while it is), or one of their menus is open.
     var overControls = false { didSet { if overControls != oldValue { moved() } } }
+    private var hovered = Set<String>()
+    /// The pointer entered or left one group of controls (layouts with several report each, so going from one to the next
+    /// never counts as leaving them).
+    func hover(_ part: String, _ on: Bool) {
+        if on { hovered.insert(part) } else { hovered.remove(part) }
+        overControls = !hovered.isEmpty
+    }
+    /// For the renders: the picture behind the controls (and its scale), so glass can be drawn from it off screen, where
+    /// macOS draws no glass or material of its own; a fixed time for the clock; a fixed volume.
+    var backdrop: (image: CGImage, scale: CGFloat)?
+    var fixedNow: Date?
+    var volume: () -> Float = { SystemVolume.get() ?? 0.5 }
+    var setVolume: (Float) -> Void = { SystemVolume.set($0) }
     private var menuOpen = false
     private(set) var window: NSWindow?
     private(set) var screenKey = ""
@@ -134,6 +147,7 @@ final class FullScreen: NSObject, ObservableObject {
         }
         (view, host) = (nil, nil)
         controlsShown = true
+        hovered = []
         overControls = false
         let wasFront = activates && NSApp.isActive
         NSAnimationContext.runAnimationGroup({ $0.duration = 0.25; w.animator().alphaValue = 0 }) { [weak self] in
@@ -340,6 +354,8 @@ struct FullScreenView: View {
             } else {
                 switch settings.fullscreenLayout {
                 case .cinematic: cinematic
+                case .glass: glass
+                case .clock: clock
                 case .split: split
                 case .minimal: minimal
                 }
@@ -372,6 +388,84 @@ struct FullScreenView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
             .padding(.leading, 44 * k).padding(.bottom, 46 * k)
             pill.controls(fs).frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, 40 * k)
+        }
+    }
+
+    // MARK: A2, glass: three pieces of glass along the bottom, mirrored about the middle
+
+    /// Where the three pieces go: the song and the way out are the same size, the same distance from their edges, on
+    /// one line with the playback between them.
+    static func glassFrames(_ size: CGSize, _ k: CGFloat) -> (left: CGRect, middle: CGRect, right: CGRect) {
+        let h = 64 * k, edge = 40 * k, gap = 20 * k, y = size.height - 40 * k - h
+        let middle = min(540 * k, size.width - 2 * edge - 2 * gap - 2 * 220 * k)
+        let side = min(240 * k, (size.width - 2 * edge - 2 * gap - middle) / 2)
+        return (CGRect(x: edge, y: y, width: side, height: h), CGRect(x: (size.width - middle) / 2, y: y, width: middle, height: h),
+                CGRect(x: size.width - edge - side, y: y, width: side, height: h))
+    }
+
+    private var glass: some View {
+        let f = FullScreenView.glassFrames(size, k), inset = 10 * k, art = f.left.height - 2 * inset
+        return ZStack(alignment: .topLeading) {
+            LyricsView(state: scene.words, size: size)
+            // the song (the cover's corners follow the glass's curve, an inset in from it)
+            HStack(spacing: 12 * k) {
+                Thumb(fs: fs, side: art, k: k, round: art / 2 * 0.62)
+                SongName(track: scene.track, k: k, title: 15, artist: 12.5, shadow: false)
+                Spacer(minLength: 0)
+            }
+            .padding(.leading, inset).padding(.trailing, 18 * k)
+            .glassPiece(fs, f.left, size, "left")
+            // playback and where the song is
+            HStack(spacing: 14 * k) {
+                Playback(fs: fs, scene: scene, k: k)
+                ProgressLine(fs: fs, track: scene.track, k: k).frame(maxWidth: .infinity)
+            }
+            .padding(.leading, 8 * k).padding(.trailing, 22 * k)
+            .glassPiece(fs, f.middle, size, "middle")
+            // the lyrics' style and the way out: the song's piece, mirrored
+            HStack(spacing: 10 * k) {
+                Spacer(minLength: 0)
+                StyleButton(fs: fs, k: k, plain: true)
+                Round(symbol: "arrow.down.right.and.arrow.up.left", name: "Exit Full Screen", size: art, glyph: 16 * k, help: "Exit Full Screen (Esc)", filled: true) { fs.close() }
+            }
+            .padding(.trailing, inset).padding(.leading, 18 * k)
+            .glassPiece(fs, f.right, size, "right")
+        }
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
+    }
+
+    // MARK: A3, clock: the lock screen's player, spread out (its clock above; the song, playback and volume below)
+
+    private var clock: some View {
+        let side = min(330 * k, size.width * 0.27)
+        return ZStack {
+            LyricsView(state: scene.words, size: size).offset(y: size.height * 0.03)        // (as the lock screen lowers them)
+            ClockFace(fs: fs, k: k).frame(maxHeight: .infinity, alignment: .top).padding(.top, 50 * k)
+            VStack(spacing: 16 * k) {
+                HStack(alignment: .center, spacing: 0) {
+                    VStack(alignment: .leading, spacing: 3 * k) {
+                        Text(scene.track.title).font(.system(size: 21 * k, weight: .semibold))
+                        if !scene.track.artist.isEmpty { Text(scene.track.artist).font(.system(size: 15 * k, weight: .medium)).opacity(0.72) }
+                    }
+                    .lineLimit(1)
+                    .frame(width: side, alignment: .leading)
+                    .controls(fs, "song")
+                    Spacer(minLength: 0)
+                    Transport(scene: scene, size: 44 * k).controls(fs, "transport")
+                    Spacer(minLength: 0)
+                    HStack(spacing: 10 * k) {
+                        VolumeLine(fs: fs, k: k).frame(width: 120 * k)
+                        StyleButton(fs: fs, k: k, compact: true, filled: true)
+                        Round(symbol: "arrow.down.right.and.arrow.up.left", name: "Exit Full Screen", size: 36 * k, glyph: 15 * k, help: "Exit Full Screen (Esc)", filled: true) { fs.close() }
+                    }
+                    .frame(width: side, alignment: .trailing)
+                    .controls(fs, "settings")
+                }
+                ProgressLine(fs: fs, track: scene.track, k: k).frame(width: min(560 * k, size.width - 2 * side - 96 * k)).controls(fs, "progress")
+            }
+            .shadow(color: .black.opacity(0.45), radius: 10, y: 1)                              // (the lock screen's player)
+            .padding(.horizontal, 48 * k).padding(.bottom, 38 * k)
+            .frame(maxHeight: .infinity, alignment: .bottom)
         }
     }
 
@@ -447,12 +541,13 @@ struct FullScreenView: View {
 
 private extension View {
     /// Shown while the controls are, fading; the pointer over them keeps them. (Put it on the controls themselves, before
-    /// any frame that stretches them: the pointer anywhere in that frame would count as over them.)
-    func controls(_ fs: FullScreen) -> some View {
+    /// any frame that stretches them: the pointer anywhere in that frame would count as over them.) `part` names one of
+    /// several groups.
+    func controls(_ fs: FullScreen, _ part: String = "controls") -> some View {
         opacity(fs.controlsShown ? 1 : 0)
             .allowsHitTesting(fs.controlsShown)
             .animation(.easeInOut(duration: fs.controlsShown ? 0.18 : 0.45), value: fs.controlsShown)
-            .onHover { fs.overControls = $0 }
+            .onHover { fs.hover(part, $0) }
     }
 }
 
@@ -483,6 +578,7 @@ private struct Idle: View {
 private struct SongName: View {
     let track: Track, k: CGFloat, title: CGFloat, artist: CGFloat
     var album = false
+    var shadow = true
     var body: some View {
         VStack(alignment: .leading, spacing: 3 * k) {
             Text(track.title).font(.system(size: title * k, weight: .semibold))
@@ -491,7 +587,7 @@ private struct SongName: View {
         }
         .lineLimit(1)
         .truncationMode(.tail)
-        .shadow(color: .black.opacity(0.5), radius: 8 * k, y: 1)
+        .shadow(color: .black.opacity(shadow ? 0.5 : 0), radius: 8 * k, y: 1)
         .accessibilityElement(children: .combine)
     }
 }
@@ -499,12 +595,13 @@ private struct SongName: View {
 private struct Thumb: View {
     @ObservedObject var fs: FullScreen
     let side: CGFloat, k: CGFloat
+    var round: CGFloat?
     var body: some View {
         Group {
             if let p = fs.picture() { Image(nsImage: p).resizable().aspectRatio(contentMode: .fill) } else { Placeholder(k: k * side / 120) }
         }
         .frame(width: side, height: side)
-        .clipShape(RoundedRectangle(cornerRadius: side * 0.16, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: round ?? side * 0.16, style: .continuous))
         .shadow(color: .black.opacity(0.4), radius: 8 * k, y: 2)
         .accessibilityHidden(true)
     }
@@ -525,11 +622,11 @@ private struct Playback: View {
     @ObservedObject var fs: FullScreen
     @ObservedObject var scene: Scene
     let k: CGFloat
-    static func width(_ k: CGFloat) -> CGFloat { (38 + 50 + 38 + 2 * 10) * k }
+    static func width(_ k: CGFloat) -> CGFloat { (38 + 48 + 38 + 2 * 10) * k }
     var body: some View {
         HStack(spacing: 10 * k) {
             Round(symbol: "backward.fill", name: "Previous", size: 38 * k, glyph: 17 * k) { fs.control(.back) }
-            Round(symbol: scene.track.playing ? "pause.fill" : "play.fill", name: scene.track.playing ? "Pause" : "Play", size: 50 * k, glyph: 24 * k) {
+            Round(symbol: scene.track.playing ? "pause.fill" : "play.fill", name: scene.track.playing ? "Pause" : "Play", size: 48 * k, glyph: 24 * k) {
                 fs.control(.playPause)
             }
             Round(symbol: "forward.fill", name: "Next", size: 38 * k, glyph: 17 * k) { fs.control(.next) }
@@ -541,25 +638,123 @@ private struct Playback: View {
 private struct Round: View {
     let symbol: String, name: String, size: CGFloat, glyph: CGFloat
     var help: String?
+    var filled = false                                      // a quiet disc behind it always, as the lock screen's buttons
     let action: () -> Void
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol).font(.system(size: glyph, weight: .semibold)).frame(width: size, height: size).contentShape(Circle())
         }
-        .buttonStyle(RoundStyle())
+        .buttonStyle(RoundStyle(filled: filled))
         .accessibilityLabel(name)
         .help(help ?? name)
     }
 }
 
 private struct RoundStyle: ButtonStyle {
+    var filled = false
     @State private var over = false
     func makeBody(configuration c: Configuration) -> some View {
         c.label
-            .background(Circle().fill(Color.white.opacity(c.isPressed ? 0.26 : over ? 0.15 : 0)))
+            .background(Circle().fill(Color.white.opacity(c.isPressed ? 0.28 : over ? (filled ? 0.22 : 0.15) : filled ? 0.12 : 0)))
             .scaleEffect(c.isPressed ? 0.92 : 1)
             .animation(.easeOut(duration: 0.12), value: c.isPressed)
             .onHover { over = $0 }
+    }
+}
+
+private extension View {
+    /// One piece of glass, at its place on the screen (points from the top left), holding `self`.
+    func glassPiece(_ fs: FullScreen, _ rect: CGRect, _ screen: CGSize, _ part: String) -> some View {
+        frame(width: rect.width, height: rect.height)
+            .background(GlassBack(fs: fs, rect: rect, screen: screen))
+            .controls(fs, part)
+            .offset(x: rect.minX, y: rect.minY)
+    }
+}
+
+/// Glass behind a group of controls: the system's own, Liquid Glass from macOS 26 and its frosted material before (white
+/// type reads on it: the bottom of the picture is darkened under it, as for the song's name). Off screen macOS draws
+/// neither (the renders), so there it is drawn from the picture behind it: blurred, lifted a little, lit at the rim.
+private struct GlassBack: View {
+    @ObservedObject var fs: FullScreen
+    let rect: CGRect, screen: CGSize
+    var body: some View {
+        let shape = Capsule()
+        if let b = fs.backdrop {
+            Image(decorative: b.image, scale: b.scale).resizable().frame(width: screen.width, height: screen.height)
+                .blur(radius: 20, opaque: true)
+                .saturation(1.2)
+                .offset(x: -rect.minX, y: -rect.minY)
+                .frame(width: rect.width, height: rect.height, alignment: .topLeading)
+                .clipShape(shape)
+                .overlay(shape.fill(Color.white.opacity(0.08)))
+                .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.30), .white.opacity(0), .white.opacity(0.10)], startPoint: .top, endPoint: .bottom), lineWidth: 0.75))
+                .shadow(color: .black.opacity(0.22), radius: 16, y: 6)
+        } else if #available(macOS 26, *) {
+            Color.clear.glassEffect(.regular, in: shape)
+        } else {
+            shape.fill(.ultraThinMaterial)
+                .overlay(shape.strokeBorder(Color.white.opacity(0.14), lineWidth: 0.5))
+                .shadow(color: .black.opacity(0.25), radius: 16, y: 6)
+        }
+    }
+}
+
+/// The lock screen's date and time (its type, a little smaller), above everything.
+private struct ClockFace: View {
+    @ObservedObject var fs: FullScreen
+    let k: CGFloat
+    private static func text(_ d: Date, _ template: String) -> String {
+        let f = DateFormatter()
+        f.setLocalizedDateFormatFromTemplate(template)
+        return f.string(from: d)
+    }
+    var body: some View {
+        TimelineView(.everyMinute) { t in
+            let d = fs.fixedNow ?? t.date
+            VStack(spacing: -12 * k) {
+                Text(ClockFace.text(d, "EEEdMMM").replacingOccurrences(of: ",", with: "")).font(.system(size: 22 * k, weight: .semibold))
+                // "j" follows the 12/24-hour setting; like macOS, no AM/PM
+                Text(ClockFace.text(d, "jmm").replacingOccurrences(of: "[^0-9:.]", with: "", options: .regularExpression))
+                    .font(.system(size: 112 * k, weight: .bold).width(Font.Width(-0.11)))
+            }
+            .foregroundStyle(.white.opacity(0.88))
+            .shadow(color: .black.opacity(0.35), radius: 14, y: 2)
+            // (a light sky needs a little dark behind the time, as the song's name has at the bottom)
+            .background(Ellipse().fill(RadialGradient(colors: [.black.opacity(0.22), .clear], center: .center, startRadius: 0, endRadius: 150 * k))
+                .frame(width: 420 * k, height: 260 * k).blur(radius: 20 * k))
+            .accessibilityElement(children: .combine)
+        }
+    }
+}
+
+/// The Mac's volume, as the lock screen's player has it: drag to change it.
+private struct VolumeLine: View {
+    @ObservedObject var fs: FullScreen
+    let k: CGFloat
+    @State private var drag: Double?
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1, paused: !fs.controlsShown || drag != nil)) { _ in     // (looks once a second while shown)
+            let v = drag ?? Double(fs.volume())
+            HStack(spacing: 8 * k) {
+                Image(systemName: "speaker.fill").font(.system(size: 12 * k)).opacity(0.75)
+                GeometryReader { g in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.white.opacity(0.26)).frame(height: 4 * k)
+                        Capsule().fill(Color.white.opacity(0.92)).frame(width: max(4 * k, g.size.width * v), height: 4 * k)
+                    }
+                    .frame(width: g.size.width, height: g.size.height)
+                    .contentShape(Rectangle())
+                    .gesture(DragGesture(minimumDistance: 0)
+                        .onChanged { drag = min(1, max(0, $0.location.x / max(1, g.size.width))); fs.setVolume(Float(drag ?? 0)) }
+                        .onEnded { _ in drag = nil })
+                }
+                .frame(height: 18 * k)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Volume")
+            .accessibilityValue("\(Int(v * 100))%")
+        }
     }
 }
 
@@ -610,6 +805,8 @@ private struct StyleButton: View {
     @ObservedObject var settings = Settings.shared
     let k: CGFloat
     var compact = false
+    var plain = false                                       // no chip of its own (it sits on glass)
+    var filled = false                                      // compact, on a quiet disc
     @State private var over = false
     var body: some View {
         Button { fs.styleMenu() } label: {
@@ -622,7 +819,7 @@ private struct StyleButton: View {
             }
             .padding(.horizontal, compact ? 0 : 11 * k)
             .frame(minWidth: 36 * k, minHeight: 36 * k)
-            .background(Capsule().fill(Color.white.opacity(over ? 0.15 : compact ? 0 : 0.1)))
+            .background(Capsule().fill(Color.white.opacity(over ? (filled ? 0.22 : 0.15) : plain || compact && !filled ? 0 : filled ? 0.12 : 0.1)))
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
