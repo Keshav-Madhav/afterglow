@@ -68,8 +68,11 @@ final class Addon: NSObject {
 
     @objc private func hello(_ n: Notification) {
         guard let info = n.userInfo, let pid = (info["pid"] as? NSNumber)?.int32Value, pid > 0 else { return }
-        // (a Tidewall that doesn't know this add-on names no mode for it: then its menu has no controls for it either)
         let mode = (info["menuBar"] as? [String: Any])?[Addon.id] as? String
+        // A Tidewall that names no mode for this add-on doesn't know it, and its menu has no controls for it. From the
+        // Tidewall it follows, that means the icon is needed again; from another one (an older version, a test copy
+        // running beside the real one) it isn't addressed to this add-on at all.
+        guard mode != nil || pid == tidewall else { return Addon.log("[addon] hello from \(pid), not for \(Addon.id)") }
         Addon.log("[addon] hello from \(pid): \(mode ?? "no mode")")
         follow(pid)
         silence?.invalidate()

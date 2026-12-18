@@ -24,6 +24,8 @@ import SwiftUI
 /// `Afterglow --check sound <seconds>` listens to this Mac's sound and prints what it hears.
 /// `Afterglow --check lettering <seconds> <out.png>` draws a made-up song's lyrics at that moment to a file, in the style
 /// and lettering of `-lyricsStyle`, `-lyricsSize`, `-lyricsWeight` and `-lyricsMotion` (nothing is saved).
+/// `Afterglow --check manifest` compares Resources/TidewallAddon.json (in the bundle) with Settings: keys, kinds, ranges,
+/// defaults, words and what depends on what.
 /// `Afterglow --check addon` is a pretend Tidewall: it starts a test copy (`-addonID testglow`, switched off, settings
 /// of its own), sends it hello, set and action, and reads its state back. Nothing is drawn; its icon shows for moments.
 /// `Afterglow --check shots <folder>` draws the panel off screen in its states (playing or not, with Tidewall or alone,
@@ -57,9 +59,10 @@ enum Check {
             case "lettering": lettering(Array(args.dropFirst(2)))
             case "move": return move()
             case "addon": return try addon()
+            case "manifest": return try manifest()
             case "shots": try shots(args.count > 2 ? args[2] : "shots")
             case "update": return try update(args.count > 2 ? args[2] : nil)
-            default: print("render | film | panel | buttons | settings | beats | song | notch | align | clicks | words | position | songs | lock | cover | sound | lettering | move | addon | shots | update"); return 2
+            default: print("render | film | panel | buttons | settings | beats | song | notch | align | clicks | words | position | songs | lock | cover | sound | lettering | move | addon | shots | update | manifest"); return 2
             }
             return 0
         } catch { print("failed: \(error)"); return 1 }
@@ -666,11 +669,19 @@ enum Check {
         hello(tidewall.processIdentifier, "both")
         say(ear.state(since: n, within: 3).map { $0["menuHidden"] as? Bool == false } ?? false, "hello with \"both\": the icon stays")
         n = ear.states.count
-        hello(tidewall.processIdentifier, nil)
-        say(ear.state(since: n, within: 3).map { $0["menuHidden"] as? Bool == false } ?? false, "hello that doesn't name it: the icon stays")
-        n = ear.states.count
         hello(tidewall.processIdentifier, "tidewall")
         say(ear.state(since: n, within: 3).map { $0["menuHidden"] as? Bool == true } ?? false, "hello with \"tidewall\" again: hidden")
+        let other = try pretendTidewall()
+        defer { if other.isRunning { other.terminate() } }
+        n = ear.states.count
+        hello(other.processIdentifier, nil)
+        say(ear.state(since: n, within: 1) == nil, "a hello from another Tidewall that doesn't name it: not for it, so no answer and still hidden")
+        n = ear.states.count
+        hello(tidewall.processIdentifier, nil)
+        say(ear.state(since: n, within: 3).map { $0["menuHidden"] as? Bool == false } ?? false, "its own Tidewall stops naming it: the icon is back")
+        n = ear.states.count
+        hello(tidewall.processIdentifier, "tidewall")
+        say(ear.state(since: n, within: 3).map { $0["menuHidden"] as? Bool == true } ?? false, "named again: hidden")
         n = ear.states.count
         let t1 = Date()
         let silent = ear.state(since: n, within: 8) { $0["menuHidden"] as? Bool == false }
@@ -890,6 +901,87 @@ enum Check {
             }
             try? fm.removeItem(at: place)
         }
+        return fails == 0 ? 0 : 1
+    }
+
+    private static func manifest() throws -> Int32 {
+        var fails = 0
+        func say(_ ok: Bool, _ what: String) { if !ok || CommandLine.arguments.contains("-verbose") { print(ok ? "PASS " : "FAIL ", what) }; if !ok { fails += 1 } }
+        guard let url = Bundle.main.url(forResource: "TidewallAddon", withExtension: "json") else { throw Failure("no TidewallAddon.json in the bundle") }
+        guard let m = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any] else { throw Failure("the manifest isn't a JSON object") }
+        let info = Bundle.main.infoDictionary ?? [:]
+        say(m["id"] as? String == "afterglow" && m["name"] as? String == "Afterglow", "id afterglow, name Afterglow")
+        say(m["bundleId"] as? String == Bundle.main.bundleIdentifier, "bundleId is the app's (\(Bundle.main.bundleIdentifier ?? "?"))")
+        let req = m["requires"] as? [String: Any]
+        say(req?["macOS"] as? String == info["LSMinimumSystemVersion"] as? String && req?["arch"] as? [String] == ["arm64"], "requires macOS \(info["LSMinimumSystemVersion"] ?? "?") on arm64")
+        say([m["tagline"], m["homepage"], m["license"]].allSatisfy { !(($0 as? String) ?? "").isEmpty } && (m["size"] as? Int ?? 0) > 0
+            && ((m["features"] as? [[String: String]]) ?? []).count == 3 && ((m["tint"] as? [String]) ?? []).count == 2, "tagline, homepage, licence, size, three features, tint")
+
+        let power = m["power"] as? [String: Any] ?? [:]
+        let sections = m["sections"] as? [[String: Any]] ?? []
+        var items: [[String: Any]] = [power.merging(["type": "toggle", "label": m["name"] ?? ""]) { a, _ in a }]
+        for sec in sections {
+            say(!((sec["title"] as? String) ?? "").isEmpty, "every section has a title")
+            items += sec["items"] as? [[String: Any]] ?? []
+        }
+        let keys = items.compactMap { $0["key"] as? String }
+        say(keys.count == items.count && Set(keys).count == keys.count, "every item has a key, and each key once")
+        let fields = Set(Settings.fields.map(\.key))
+        say(Set(keys) == fields, "the manifest names exactly Settings' fields" + (Set(keys) == fields ? "" : ": missing \(fields.subtracting(keys).sorted()), unknown \(Set(keys).subtracting(fields).sorted())"))
+        say(((m["menu"] as? [String]) ?? []).allSatisfy { keys.contains($0) } && (m["menu"] as? [String])?.isEmpty == false, "the menu names settings it has")
+
+        let s = Settings.shared                   // (the checks' own domain: every value is its default)
+        func number(_ v: Any?) -> Double? {
+            guard let n = v as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID() else { return nil }
+            return n.doubleValue
+        }
+        func isBool(_ v: Any?) -> Bool { (v as? NSNumber).map { CFGetTypeID($0) == CFBooleanGetTypeID() } ?? false }
+        for it in items {
+            guard let key = it["key"] as? String, fields.contains(key) else { continue }
+            let f = Settings.field(key), type = it["type"] as? String ?? "", d = it["default"]
+            say(it["label"] as? String == f.label, "\(key): label \"\(it["label"] ?? "")\" is the panel's \"\(f.label)\"")
+            say(it["help"] as? String == f.help, "\(key): help is the panel's")
+            switch f.kind {
+            case .toggle:
+                if type == "choice" {
+                    let values = (it["options"] as? [[String: Any]])?.map { $0["value"] }
+                    say(values?.count == 2 && values!.allSatisfy(isBool) && (values![0] as? Bool) == false && (values![1] as? Bool) == true, "\(key): a choice of false and true")
+                } else { say(type == "toggle", "\(key): a toggle (is \(type))") }
+                say(isBool(d) && d as? Bool == Settings.defaults[key] as? Bool, "\(key): default \(d ?? "none") is Settings' \(Settings.defaults[key] ?? "none")")
+            case .choice(let options):
+                say(type == "choice" && it["options"] as? [String] == options, "\(key): a choice of \(options.joined(separator: ", "))")
+                say(d as? String == Settings.defaults[key] as? String, "\(key): default \(d ?? "none") is Settings' \(Settings.defaults[key] ?? "none")")
+            case .slider(let r):
+                let lo = number(it["min"]), hi = number(it["max"]), step = number(it["step"]) ?? 0
+                say(type == "slider" && lo == r.lowerBound && hi == r.upperBound && step > 0, "\(key): a slider from \(r.lowerBound) to \(r.upperBound) (is \(lo ?? .nan) to \(hi ?? .nan), step \(step))")
+                say(number(d) == Settings.defaults[key] as? Double, "\(key): default \(d ?? "none") is Settings' \(Settings.defaults[key] ?? "none")")
+            case .color:
+                say(type == "color" && (d as? String)?.lowercased() == Settings.defaultHex(key), "\(key): a colour, default \(d ?? "none") is Settings' \(Settings.defaultHex(key)) in sRGB")
+            case .displays:
+                say(type == "displays" && (d as? [Any])?.isEmpty == true, "\(key): displays, default none off")
+            }
+            // what Tidewall is sent is what it would show
+            let wired = s.wire(key)
+            let same: Bool
+            switch f.kind {
+            case .toggle: same = wired as? Bool == d as? Bool
+            case .slider: same = wired as? Double == number(d)
+            case .choice, .color: same = (wired as? String)?.lowercased() == (d as? String)?.lowercased()
+            case .displays: same = (wired as? [String])?.isEmpty == true
+            }
+            say(same, "\(key): the state sends its default as the manifest says it (\(wired ?? "nothing"))")
+            // dependsOn: keys it has, and values those keys can take
+            func holds(_ x: Any) -> Bool {
+                if let k = x as? String { return keys.contains(k) }
+                if let list = x as? [Any] { return list.allSatisfy(holds) }
+                guard let o = x as? [String: Any], let k = o["key"] as? String, fields.contains(k) else { return false }
+                guard let v = o["is"] ?? o["not"] else { return true }
+                if case .choice(let options) = Settings.field(k).kind { return (v as? String).map(options.contains) ?? false }
+                return true
+            }
+            if let dep = it["dependsOn"] { say(holds(dep), "\(key): dependsOn names settings and values it has") }
+        }
+        print(fails == 0 ? "PASS  the manifest matches Settings: \(keys.count) settings, every key, kind, range, default and word" : "\(fails) problem(s)")
         return fails == 0 ? 0 : 1
     }
 }
