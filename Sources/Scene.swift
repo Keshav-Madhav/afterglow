@@ -79,15 +79,17 @@ final class Scene: ObservableObject {
         track = t
 
         if newSong {
-            (fromPlayer, fromApple, searching, searched, since) = (nil, nil, false, false, CACurrentMediaTime())
+            (fromPlayer, fromApple, made, searching, searched, since) = (nil, nil, nil, false, false, CACurrentMediaTime())
             words.clear()
             lyricsAsked = false
-            // Artwork usually follows within a second. If none comes from anywhere, the old cover has to go.
+            // Artwork usually follows within a second. If none comes from anywhere, the old cover has to go,
+            // and a song gets one made for it.
             DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [self] in
-                guard track.name == t.name, fromPlayer == nil, fromApple == nil else { return }
+                guard track.name == t.name, fromPlayer == nil, fromApple == nil, made == nil else { return }
                 hasArt = false
                 thumbnail = nil
                 self.changed()
+                if !searching { makeCover() }
             }
         }
         // Browsers may drop a cover again a moment after showing it. Once seen, it stays for that song.
@@ -101,7 +103,7 @@ final class Scene: ObservableObject {
     private struct Picture { let key: String, data: Data, pixels: Int }
     private let finder = CoverFinder()
     private var job: DispatchWorkItem?
-    private var fromPlayer: Picture?, fromApple: Picture?, searching = false, searched = false, since = 0.0
+    private var fromPlayer: Picture?, fromApple: Picture?, made: Picture?, searching = false, searched = false, since = 0.0
     private var received: (key: String, data: Data) = ("", Data())
     private var coverKey = "", coverName = "", loading = ""
     private var hasArt = false
@@ -149,7 +151,24 @@ final class Scene: ObservableObject {
             guard track.name == name else { return }
             searching = false
             if let found { fromApple = Picture(key: found.url.absoluteString, data: found.data, pixels: CoverFinder.pixels(found.data)) }
+            else { makeCover() }
             choose()
+        }
+    }
+
+    /// A song with no picture from its player and none from Apple gets one made on this Mac (MadeCover), so it still
+    /// shows a cover, its title and its lyrics.
+    private func makeCover() {
+        guard made == nil, fromPlayer == nil, fromApple == nil, settings.showCover, track.playing, !audio.simulated,
+              CoverFinder.isSong(track, cover: nil) else { return }
+        let t = track
+        work.async { [self] in
+            guard let data = MadeCover.make(for: t) else { return }
+            DispatchQueue.main.async { [self] in
+                guard track.name == t.name, made == nil else { return }
+                made = Picture(key: "made:" + t.name, data: data, pixels: CoverFinder.pixels(data))
+                choose()
+            }
         }
     }
 
@@ -163,7 +182,7 @@ final class Scene: ObservableObject {
                 if a.pixels > p.pixels, same || p.pixels < 250 { pick = a }
             } else { pick = a }
         }
-        guard let pick, pick.pixels > 8 else { return }
+        guard let pick = pick ?? made, pick.pixels > 8 else { return }
         if pick.key == coverKey { (coverName, caption, hasArt) = (track.name, track, true); return }
         // Give the sharp one a moment to arrive, so a song change is one change and not two.
         if searching, pick.key == fromPlayer?.key {
@@ -186,7 +205,7 @@ final class Scene: ObservableObject {
                 loading = ""
                 guard track.name == name else { return choose() }
                 guard let result else {                    // unreadable: never try that file again
-                    if fromApple?.key == p.key { fromApple = nil } else { fromPlayer = nil }
+                    if made?.key == p.key { made = nil } else if fromApple?.key == p.key { fromApple = nil } else { fromPlayer = nil }
                     return choose()
                 }
                 coverKey = p.key
@@ -400,7 +419,7 @@ final class Scene: ObservableObject {
     var snapshot: String {
         String(format: "%.3f\t%@\t%@\t%d\t%d\t%.2f\t%.2f\t%.3f\t%.3f\t%.3f\t%d\t%@\t%d\t%d\t%@\t%@\t%.2f\t%.4f\t%.2f\t%.3f\t%.3f\t%d\t%.3f", CACurrentMediaTime(), track.title, String(coverName.prefix { $0 != "\n" }),
                track.playing ? 1 : 0, titleVisible ? 1 : 0, coverAlpha, mix, band.value, volume.value, light.value, Int(head * 1000), "\(audio.state)", frames,
-               finder.requests, coverKey.hasPrefix("https") ? "apple \(fromApple?.pixels ?? 0)" : "player \(fromPlayer?.pixels ?? 0)\(sharpened == coverKey && !sharpened.isEmpty ? " sharpened" : "")",
+               finder.requests, coverKey.hasPrefix("https") ? "apple \(fromApple?.pixels ?? 0)" : coverKey.hasPrefix("made:") ? "made" : "player \(fromPlayer?.pixels ?? 0)\(sharpened == coverKey && !sharpened.isEmpty ? " sharpened" : "")",
                words.lyrics == nil ? (lyricsAsked ? "lyrics none" : "lyrics not asked") : "lyrics \(words.showing ? "showing" : "waiting") card \(words.card) word \(words.word)", position, gpu.value,
                speaker, bass.value, swell.value, beatsHeard, audio.delay)
     }

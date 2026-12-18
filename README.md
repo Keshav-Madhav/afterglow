@@ -35,7 +35,9 @@ system's Now Playing: YouTube Music, Apple Music, Spotify, browsers.
 
 Browsers hand over small covers (150-544 px), and Firefox and Zen often none: when a page sends the same song
 info twice, they remove the cover and never put it back ([why](docs/firefox-artwork-bug.md)). So Afterglow looks
-the original up at Apple.
+the original up at Apple. A song with no cover anywhere (a release that is only on YouTube, say) gets one made on
+your Mac: a dusk over the sea in colours of its own, the same for every song of one album, so it still shows its
+title and lyrics.
 
 Lyrics land on the cover as they are sung, in nine styles: Words, Lines, Path (a line runs from word to word and
 the view follows it), Stars, Web, Wall, Stack, Code and Chat. Shuffle gives every song its own.
@@ -85,6 +87,7 @@ show isn't drawn again (a Still picture while lyrics are sung over it).
 | `Sources/Audio.swift` | listens, finds levels, beats and quiet parts |
 | `Sources/Notch.swift` | the notch, Vorssaint's island, spring motion |
 | `Sources/CoverFinder.swift` | finds the original cover at Apple |
+| `Sources/MadeCover.swift` | makes a cover for a song that has none |
 | `Sources/Lyrics.swift` | finds and times lyrics |
 | `Sources/LyricsView.swift`, `LyricsScenes.swift` | the lyric styles |
 | `Sources/Upscaler.swift` | enlarges small covers on this Mac |
