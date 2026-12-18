@@ -16,6 +16,9 @@ cp Resources/Info.plist "$APP/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Add :CFBundleShortVersionString string $VERSION" \
   -c "Add :CFBundleVersion string $(git rev-list --count HEAD 2>/dev/null || echo 1)" "$APP/Contents/Info.plist"
 cp Resources/Shaders.metal "$APP/Contents/Resources/"
+# Tidewall reads this to show Afterglow on its Add-ons page (its keys must match Settings.swift: --check manifest)
+plutil -convert json -o /dev/null Resources/TidewallAddon.json
+cp Resources/TidewallAddon.json "$APP/Contents/Resources/"
 codesign --force --sign "${SIGN_ID:--}" "$APP/Contents/Frameworks/libnowplaying.dylib"
 if [ -n "${SIGN_ID:-}" ]; then codesign --force --sign "$SIGN_ID" "$APP"
 else codesign --force --sign - -r='designated => identifier "app.afterglow"' "$APP"; fi
