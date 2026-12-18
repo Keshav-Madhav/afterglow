@@ -77,7 +77,7 @@ struct Panel: View {
             VStack(spacing: 2) {
                 Group {
                     FoldRow(title: Settings.label("showCover"), help: Settings.help("showCover"), open: unfolded == .cover, flip: { flip(.cover) }) {
-                        Toggle(Settings.label("showCover"), isOn: $settings.showCover).toggleStyle(.switch).labelsHidden()
+                        Toggle(Settings.label("showCover"), isOn: $settings.showCover).toggleStyle(EmberSwitch()).labelsHidden()
                     } content: { coverRows }
                     FoldRow(title: Settings.label("lyrics"), help: Settings.help("lyrics"), open: unfolded == .lyrics, flip: { flip(.lyrics) }) {
                         if settings.showCover {
@@ -109,7 +109,7 @@ struct Panel: View {
         .controlSize(.small)
         .font(.system(size: 13))
         .frame(width: Panel.width)
-        .tint(Ember.core)                               // (Ember: switches, sliders and accents in its red)
+        .tint(Ember.core)                               // (Ember: sliders and accents; switches are EmberSwitch, see Ember.swift)
     }
 
     private func flip(_ f: Fold) { unfolded = unfolded == f ? nil : f }
@@ -134,7 +134,7 @@ struct Panel: View {
             HStack {
                 Text("Afterglow").font(.system(size: 13, weight: .semibold))
                 Spacer()
-                Toggle(Settings.label("enabled"), isOn: $settings.enabled).toggleStyle(.switch).labelsHidden().help(Settings.help("enabled"))
+                Toggle(Settings.label("enabled"), isOn: $settings.enabled).toggleStyle(EmberSwitch()).labelsHidden().help(Settings.help("enabled"))
             }
             HStack(spacing: 10) {
                 // (switched off, no artwork is loaded: a picture is shown only if it's this song's)
@@ -291,7 +291,7 @@ struct Panel: View {
                 try? on ? SMAppService.mainApp.register() : SMAppService.mainApp.unregister()
                 atLogin = SMAppService.mainApp.status == .enabled
             }))
-            .toggleStyle(.switch).labelsHidden()
+            .toggleStyle(EmberSwitch()).labelsHidden()
         }
         let shown = screens()
         if shown.count > 1 {
@@ -303,7 +303,7 @@ struct Panel: View {
                 Row(label: s.name, help: Settings.help("hiddenDisplays")) {
                     Toggle(s.name, isOn: Binding(get: { !settings.hiddenDisplays.contains(s.key) },
                                                  set: { if $0 { settings.hiddenDisplays.remove(s.key) } else { settings.hiddenDisplays.insert(s.key) } }))
-                    .toggleStyle(.switch).labelsHidden()
+                    .toggleStyle(EmberSwitch()).labelsHidden()
                 }
             }
         }
@@ -351,7 +351,7 @@ struct Panel: View {
     // MARK: rows
 
     private func toggleRow(_ key: String, _ on: Binding<Bool>) -> some View {
-        Row(label: Settings.label(key), help: Settings.help(key)) { Toggle(Settings.label(key), isOn: on).toggleStyle(.switch).labelsHidden() }
+        Row(label: Settings.label(key), help: Settings.help(key)) { Toggle(Settings.label(key), isOn: on).toggleStyle(EmberSwitch()).labelsHidden() }
     }
 
     /// options: (what it says, what's stored).

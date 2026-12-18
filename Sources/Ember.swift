@@ -41,3 +41,29 @@ enum Ember {
         return SIMD3(Float(c.redComponent), Float(c.greenComponent), Float(c.blueComponent))
     }
 }
+
+/// Afterglow's switch: the size, shape and motion of macOS's own, red when on. macOS draws a switch with a custom tint grey
+/// whenever its app isn't the active one, and the panel drops from the menu bar without ever activating Afterglow, so on
+/// screen Ember's red never showed (the renders couldn't tell). VoiceOver still meets a real switch (accessibilityRepresentation).
+struct EmberSwitch: ToggleStyle {
+    @Environment(\.isEnabled) private var enabled
+    @FocusState private var focused: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        let on = configuration.isOn
+        let flip = { guard enabled else { return }; withAnimation(.snappy(duration: 0.18)) { configuration.isOn.toggle() } }
+        return ZStack(alignment: on ? .trailing : .leading) {
+            Capsule().fill(on ? Ember.core : Color(nsColor: .quaternaryLabelColor))
+                .overlay(Capsule().strokeBorder(Color.black.opacity(0.06), lineWidth: 0.5))
+            Circle().fill(Color.white).shadow(color: .black.opacity(0.22), radius: 1, y: 0.5).padding(2)
+        }
+        .frame(width: 44, height: 21)                                        // (the panel's native switch, measured on screen)
+        .opacity(enabled ? 1 : 0.45)
+        .contentShape(Capsule())
+        .onTapGesture(perform: flip)
+        .focusable(enabled)
+        .focused($focused)
+        .onKeyPress(.space) { flip(); return .handled }
+        .accessibilityRepresentation { Toggle(isOn: configuration.$isOn) { configuration.label } }
+    }
+}
