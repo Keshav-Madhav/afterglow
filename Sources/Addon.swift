@@ -16,7 +16,7 @@ import Combine
 /// While Tidewall's menu carries Afterglow's controls ("tidewall"), Afterglow's own icon hides. It comes back the
 /// moment Tidewall ends (a kernel process watch: macOS posts no notice when a menu-bar app quits or crashes), and when
 /// no hello has come for 150 s.
-final class Addon: NSObject {
+final class Addon: NSObject, ObservableObject {
     /// "afterglow". A test copy is started with another (`-addonID testglow`): it answers only to that, keeps its own
     /// settings (Settings.scratch) and tells nothing to the real Tidewall, so a test never reaches the real Afterglow.
     static let id = UserDefaults.standard.string(forKey: "addonID") ?? "afterglow"
@@ -31,7 +31,7 @@ final class Addon: NSObject {
     }
 
     /// Tidewall's menu carries the controls, so the icon is hidden.
-    private(set) var governed = false
+    @Published private(set) var governed = false
     var onGoverned: ((Bool) -> Void)?
     var onOpen: ((NSRect?) -> Void)?
     var onCheckUpdate: (() -> Void)?
@@ -135,6 +135,9 @@ final class Addon: NSObject {
         onGoverned?(on)
         if again { post() }
     }
+
+    /// For the panel checks: governed without a Tidewall.
+    func pretend(governed on: Bool) { governed = on }
 
     static func alive(_ pid: pid_t) -> Bool { kill(pid, 0) == 0 || errno == EPERM }
 

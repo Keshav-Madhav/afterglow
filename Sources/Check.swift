@@ -174,7 +174,7 @@ enum Check {
         let scene = Scene(loader: ArtworkLoader(renderer: r)), watch = AudioWatch(scene.audio), neighbour = Neighbour()
         watch.watch(true)
         neighbour.look()
-        let w = NSWindow(contentViewController: NSHostingController(rootView: Panel(scene: scene, audio: watch, neighbour: neighbour, updater: Updater())))
+        let w = NSWindow(contentViewController: NSHostingController(rootView: Panel(scene: scene, audio: watch, neighbour: neighbour, updater: Updater(), addon: Addon())))
         w.setFrameOrigin(NSPoint(x: 200, y: 100))
         w.orderBack(nil)
         print("window \(w.windowNumber)")
@@ -649,6 +649,9 @@ enum Check {
         check("set a colour", "colorA", "#12AB34") { $0 as? String == "#12ab34" }
         check("not a colour: ignored", "colorA", "red") { $0 as? String == "#12ab34" }
         check("set a choice whose values are true/false", "ownColors", true) { $0 as? Bool == true }
+        check("switch the light off", "motion", "Off") { $0 as? String == "Off" }
+        check("Beat is stored as Music", "motion", "Music") { $0 as? String == "Music" }
+        check("a choice's word instead of its value: ignored", "motion", "Beat") { $0 as? String == "Music" }
         check("set displays", "hiddenDisplays", ["TEST-DISPLAY-1"]) { $0 as? [String] == ["TEST-DISPLAY-1"] }
         check("displays that aren't strings: ignored", "hiddenDisplays", [1, 2]) { $0 as? [String] == ["TEST-DISPLAY-1"] }
         n = ear.states.count
@@ -744,18 +747,22 @@ enum Check {
         let until = Date().addingTimeInterval(8)
         while playing.thumbnail == nil && Date() < until { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
         let screens = { [(key: "A", name: "Built-in Retina Display"), (key: "B", name: "Studio Display")] }
-        struct Shot { let name, note: String; let playing: Bool; let tidewall: Neighbour.Presence; let fold: Panel.Fold?; var silent = false, off = false, update = false }
+        struct Shot {
+            let name, note: String; let playing: Bool; let tidewall: Neighbour.Presence; let fold: Panel.Fold?
+            var silent = false, off = false, update = false, governed = false, noCover = false
+        }
         let shots = [
             Shot(name: "playing", note: "Playing, Afterglow on its own (no Tidewall): the quiet Tidewall line at the foot", playing: true, tidewall: .absent, fold: nil),
             Shot(name: "idle", note: "Nothing playing", playing: false, tidewall: .absent, fold: nil),
-            Shot(name: "governed", note: "Opened from Tidewall’s menu (Tidewall runs and carries Afterglow): Open in Tidewall", playing: true, tidewall: .running, fold: nil),
+            Shot(name: "governed", note: "Opened from Tidewall’s menu the first time (Tidewall carries Afterglow): the one-time note, All Settings in Tidewall", playing: true, tidewall: .running, fold: nil, governed: true),
             Shot(name: "cover", note: "Cover unfolded", playing: true, tidewall: .installed, fold: .cover),
-            Shot(name: "lyrics", note: "Lyrics unfolded", playing: true, tidewall: .running, fold: .lyrics),
-            Shot(name: "light", note: "Light unfolded, own colours", playing: true, tidewall: .absent, fold: .light),
+            Shot(name: "lyrics", note: "Lyrics unfolded (Path, 120%, Sync 0.4 s earlier)", playing: true, tidewall: .running, fold: .lyrics),
+            Shot(name: "nocover", note: "Cover as wallpaper off: Lyrics says what it needs", playing: true, tidewall: .absent, fold: .lyrics, noCover: true),
+            Shot(name: "light", note: "Light unfolded (Beat), own colours", playing: true, tidewall: .absent, fold: .light),
             Shot(name: "more", note: "More unfolded, two displays", playing: false, tidewall: .running, fold: .more),
             Shot(name: "silent", note: "Playing without the sound permission", playing: true, tidewall: .absent, fold: nil, silent: true),
             Shot(name: "update", note: "An update downloaded and waiting (it installs itself while you’re away)", playing: true, tidewall: .running, fold: nil, update: true),
-            Shot(name: "off", note: "Switched off", playing: false, tidewall: .absent, fold: nil, off: true),
+            Shot(name: "off", note: "Switched off: Cover, Lyrics and Light grey out; More stays usable", playing: false, tidewall: .absent, fold: .more, off: true),
         ]
         var html = "<!doctype html><meta charset=utf-8><title>Afterglow panel</title><style>body{font:13px -apple-system;margin:24px;background:#d9d6d2}"
             + "h1{font-size:18px}section{display:inline-block;vertical-align:top;margin:0 18px 26px 0}p{max-width:300px;margin:4px 0 8px;color:#333}"
@@ -767,6 +774,11 @@ enum Check {
         for shot in shots {
             s.enabled = !shot.off
             s.ownColors = shot.fold == .light
+            s.showCover = !shot.noCover
+            s.lyricsStyle = shot.fold == .lyrics ? .path : .words
+            s.lyricsSize = shot.fold == .lyrics ? 1.2 : 1
+            s.lyricsLead = shot.fold == .lyrics ? 0.4 : 0
+            s.governedNoteSeen = false
             html += "<section><b>\(shot.name)</b><p>\(shot.note)</p><div class=pair>"
             for dark in [false, true] {
                 let neighbour = Neighbour(), watch = AudioWatch(idle.audio)
@@ -774,9 +786,11 @@ enum Check {
                 neighbour.look()
                 watch.pretend = shot.silent ? .silent : .hearing
                 watch.watch(true)
-                let updater = Updater()
+                let updater = Updater(), addon = Addon()
                 updater.pretend(shot.update ? .ready("1.2.0") : .current)
-                let panel = Panel(scene: shot.playing ? playing : idle, audio: watch, neighbour: neighbour, updater: updater, unfolded: shot.fold, screens: screens)
+                addon.pretend(governed: shot.governed)
+                let panel = Panel(scene: shot.playing ? playing : idle, audio: watch, neighbour: neighbour, updater: updater, addon: addon,
+                                  unfolded: shot.fold, screens: screens)
                 let host = NSHostingView(rootView: panel.fixedSize())
                 let size = host.fittingSize
                 let back = NSVisualEffectView(frame: NSRect(origin: .zero, size: size))
@@ -949,7 +963,12 @@ enum Check {
                 } else { say(type == "toggle", "\(key): a toggle (is \(type))") }
                 say(isBool(d) && d as? Bool == Settings.defaults[key] as? Bool, "\(key): default \(d ?? "none") is Settings' \(Settings.defaults[key] ?? "none")")
             case .choice(let options):
-                say(type == "choice" && it["options"] as? [String] == options, "\(key): a choice of \(options.joined(separator: ", "))")
+                // options are plain words, or {value, label} where the words differ from what's stored
+                let raw = it["options"] as? [Any] ?? []
+                let values = raw.map { ($0 as? String) ?? (($0 as? [String: Any])?["value"] as? String) ?? "?" }
+                let words = raw.map { ($0 as? String) ?? (($0 as? [String: Any])?["label"] as? String) ?? "?" }
+                say(type == "choice" && values == options, "\(key): a choice of \(options.joined(separator: ", ")) (is \(values.joined(separator: ", ")))")
+                say(words == (f.words ?? options), "\(key): its choices read \((f.words ?? options).joined(separator: ", ")) (is \(words.joined(separator: ", ")))")
                 say(d as? String == Settings.defaults[key] as? String, "\(key): default \(d ?? "none") is Settings' \(Settings.defaults[key] ?? "none")")
             case .slider(let r):
                 let lo = number(it["min"]), hi = number(it["max"]), step = number(it["step"]) ?? 0

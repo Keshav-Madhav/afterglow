@@ -38,8 +38,9 @@ Releases are made by `tools/release.sh X.Y.Z`: GitHub Actions builds, signs and 
 ## Use
 
 It lives in the menu bar (the filled rectangle). Works with any app that shows up in the
-system's Now Playing: YouTube Music, Apple Music, Spotify, browsers. Its panel shows what's playing and the main
-switch, then a row each for the cover, the lyrics and the light, each unfolding its fine-tuning; More holds the rest.
+system's Now Playing: YouTube Music, Apple Music, Spotify, browsers. Its panel has Afterglow's switch and what's playing,
+then a row each for the cover (on or off), the lyrics (a style, or Off) and the light (Off, Still, Flow or Beat), each
+unfolding its fine-tuning; More holds the rest.
 
 Browsers hand over small covers (150-544 px), and Firefox and Zen often none: when a page sends the same song
 info twice, they remove the cover and never put it back ([why](docs/firefox-artwork-bug.md)). So Afterglow looks

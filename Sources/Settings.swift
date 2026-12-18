@@ -2,15 +2,39 @@ import AppKit
 import Combine
 import SwiftUI
 
+/// How the light moves, calm to lively. Off draws no light at all. (Beat is stored as "Music", its name before 1.1.)
 enum Motion: String, CaseIterable, Identifiable {
-    case music = "Music", flow = "Flow", still = "Still"
+    case off = "Off", still = "Still", flow = "Flow", music = "Music"
     var id: String { rawValue }
+    var label: String { self == .music ? "Beat" : rawValue }
+    var about: String {
+        switch self {
+        case .off: return "No light: only the cover and the lyrics."
+        case .still: return "A steady glow in the cover’s colours."
+        case .flow: return "Moves at its own pace, without listening, so it needs no sound permission."
+        case .music: return "Follows the music and swells on the beat. It listens to the sound your Mac plays."
+        }
+    }
 }
 
 enum LyricsStyle: String, CaseIterable, Identifiable {
     case words = "Words", lines = "Lines", path = "Path", stars = "Stars", web = "Web", wall = "Wall", stack = "Stack", code = "Code", chat = "Chat"
     case shuffle = "Shuffle"
     var id: String { rawValue }
+    var about: String {
+        switch self {
+        case .words: return "Big words land one at a time; the one being sung takes the cover’s colour."
+        case .lines: return "The line being sung lights up word by word, with the next one waiting below."
+        case .path: return "A line runs from word to word, and the view follows it."
+        case .stars: return "Every line is a constellation, traced star by star."
+        case .web: return "A strand for every word, out from the middle."
+        case .wall: return "Words slam onto a wall that slowly turns."
+        case .stack: return "Three words, the one being sung as large as it fits."
+        case .code: return "The song typed out as a program."
+        case .chat: return "Every line is a message."
+        case .shuffle: return "Each song gets a style of its own, the same every time."
+        }
+    }
 
     /// Shuffle gives every song one style, always the same for that song.
     func chosen(for song: String) -> LyricsStyle {
@@ -49,7 +73,7 @@ final class Settings: ObservableObject {
         "enabled": true, "showCover": true, "onlineCovers": true, "lyrics": true, "lyricsLead": 0.0, "lyricsSpeed": 0.0, "lyricsStyle": LyricsStyle.words.rawValue,
         "lyricsSize": 1.0, "lyricsWeight": LyricsWeight.bold.rawValue, "lyricsMotion": LyricsMotion.lively.rawValue, "showTitle": true, "keepCover": false, "aboveWindows": false, "lockScreen": true, "keepAwake": false,
         "motion": Motion.music.rawValue, "thickness": 26.0, "glow": 0.6, "reactivity": 0.6, "travel": 0.5, "brightness": 0.85,
-        "ownColors": false, "colorA": [0.66, 0.27, 1.0], "colorB": [0.16, 0.22, 1.0], "hiddenDisplays": [String](), "autoUpdate": true,
+        "ownColors": false, "colorA": [0.66, 0.27, 1.0], "colorB": [0.16, 0.22, 1.0], "hiddenDisplays": [String](), "autoUpdate": true, "governedNoteSeen": false,
     ]
 
     @Published var enabled: Bool { didSet { store.set(enabled, forKey: "enabled") } }
@@ -82,6 +106,8 @@ final class Settings: ObservableObject {
     @Published var hiddenDisplays: Set<String> { didSet { store.set(Array(hiddenDisplays), forKey: "hiddenDisplays") } }
     /// Look for a new version on GitHub at launch and every 6 hours, and install it while you're away (Update.swift).
     @Published var autoUpdate: Bool { didSet { store.set(autoUpdate, forKey: "autoUpdate") } }
+    /// The panel's one-time note that the icon now lives in Tidewall's menu has been seen (not a setting Tidewall sees).
+    @Published var governedNoteSeen: Bool { didSet { store.set(governedNoteSeen, forKey: "governedNoteSeen") } }
 
     private init() {
         if Settings.scratch == nil, Bundle.main.bundleIdentifier == "app.afterglow" {
@@ -114,6 +140,7 @@ final class Settings: ObservableObject {
         colorB = Settings.color(store.array(forKey: "colorB"))
         hiddenDisplays = Set(store.stringArray(forKey: "hiddenDisplays") ?? [])
         autoUpdate = store.bool(forKey: "autoUpdate")
+        governedNoteSeen = store.bool(forKey: "governedNoteSeen")
     }
 
     var ownPalette: Palette { Palette(a: Settings.p3(colorA), b: Settings.p3(colorB)) }
@@ -138,6 +165,8 @@ struct Field {
     enum Kind: Equatable { case toggle, choice([String]), slider(ClosedRange<Double>), color, displays }
     let key: String, label: String, kind: Kind
     var help: String? = nil
+    /// A choice's words, when they aren't its stored values.
+    var words: [String]? = nil
 }
 
 extension Settings {
@@ -153,11 +182,12 @@ extension Settings {
         Field(key: "lyrics", label: "Lyrics", kind: .toggle, help: "Looks up each song’s lyrics at lrclib.net by its title, artist, album and length."),
         Field(key: "lyricsStyle", label: "Style", kind: .choice(LyricsStyle.allCases.map(\.rawValue)), help: "Shuffle gives each song a style of its own, the same every time."),
         Field(key: "lyricsSize", label: "Text size", kind: .slider(0.6...1.5), help: "Makes the lyrics larger or smaller in every style."),
-        Field(key: "lyricsWeight", label: "Lettering", kind: .choice(LyricsWeight.allCases.map(\.rawValue)), help: "How heavy the words are. Bold is each style as designed."),
-        Field(key: "lyricsMotion", label: "Word motion", kind: .choice(LyricsMotion.allCases.map(\.rawValue)), help: "How much the words move as they arrive. Lively is each style as designed; Still lets them simply fade in."),
-        Field(key: "lyricsSpeed", label: "Word speed", kind: .slider(-1...1), help: "How quickly the words of a line follow each other. The start of each line stays where it is."),
-        Field(key: "lyricsLead", label: "Timing", kind: .slider(-1...1), help: "Moves all lyrics earlier or later."),
-        Field(key: "motion", label: "Light", kind: .choice(Motion.allCases.map(\.rawValue)), help: "Music follows the beat. Flow moves at its own pace, without listening. Still is a steady glow."),
+        Field(key: "lyricsWeight", label: "Weight", kind: .choice(LyricsWeight.allCases.map(\.rawValue)), help: "How heavy the letters are. Bold is each style as designed."),
+        Field(key: "lyricsMotion", label: "Word motion", kind: .choice(LyricsMotion.allCases.map(\.rawValue)), help: "How much each word moves as it lands: Lively as each style is designed, Calm softer, Still only fades in."),
+        Field(key: "lyricsSpeed", label: "Word speed", kind: .slider(-1...1), help: "How quickly the words of a line appear one after another. Each line still starts on time."),
+        Field(key: "lyricsLead", label: "Sync", kind: .slider(-1...1), help: "Moves all lyrics earlier or later, for when they run ahead of the singing or behind it."),
+        Field(key: "motion", label: "Light", kind: .choice(Motion.allCases.map(\.rawValue)), help: "Off: no light. Still: a steady glow. Flow: moves at its own pace, without listening. Beat: follows the music and swells on the beat.",
+              words: Motion.allCases.map(\.label)),
         Field(key: "travel", label: "Travel", kind: .slider(0...1), help: "Left: an even glow all round. Right: one patch of light going round."),
         Field(key: "thickness", label: "Thickness", kind: .slider(4...60)),
         Field(key: "glow", label: "Glow", kind: .slider(0...1)),

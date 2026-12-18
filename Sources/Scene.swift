@@ -279,7 +279,7 @@ final class Scene: ObservableObject {
         let settled = mix >= 1 && paletteMix >= 1 && coverAlpha == (coverWanted ? 1 : 0)
         let empty = coverAlpha == 0 && light.value == 0 && !track.playing
         // (lyrics move on the scene's clock: while they're sung it keeps going, even when the picture is still)
-        return settled && (empty || settings.motion == .still && light.value == lightGoal && !lyricsLive)
+        return settled && (empty || [.still, .off].contains(settings.motion) && light.value == lightGoal && !lyricsLive)
     }
     var coverGone: Bool { coverAlpha == 0 }
     var lyricsLive: Bool { settings.lyrics && track.playing && words.lyrics != nil }
@@ -338,7 +338,7 @@ final class Scene: ObservableObject {
             // (for testing: -testSpeaker 1 stands in for the Mac's volume, so a muted Mac can be measured with its light)
             speaker = Scene.testSpeaker ?? SystemVolume.loudness
         }
-        var on = track.playing && speaker > 0.02
+        var on = settings.motion != .off && track.playing && speaker > 0.02
         var v: Float = 0.45, b: Float = 0, full: Float = 0.3                // what it looks like when it can't hear
         let react = Float(settings.reactivity)
         if settings.motion == .music, track.playing {
@@ -355,7 +355,7 @@ final class Scene: ObservableObject {
         } else if settings.motion == .still { (v, full) = (0.5, 0.5) }
         v *= 0.5 + 0.5 * speaker
 
-        let still = settings.motion == .still
+        let still = settings.motion == .still || settings.motion == .off
         if on, light.value < 0.01 {                        // starts at the notch, small, and grows from there
             head = 0
             arc.jump(0.06)

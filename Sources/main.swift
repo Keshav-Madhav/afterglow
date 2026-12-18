@@ -40,10 +40,12 @@ final class App: NSObject, NSApplicationDelegate {
         item.button?.sendAction(on: [.leftMouseDown, .rightMouseDown])
         item.isVisible = true                           // (macOS remembers it hidden, from a run that Tidewall governed)
         let watch = AudioWatch(scene.audio), neighbour = Neighbour()
-        dropdown = Dropdown(Panel(scene: scene, audio: watch, neighbour: neighbour, updater: updater))
-        dropdown.onShow = { open in
+        dropdown = Dropdown(Panel(scene: scene, audio: watch, neighbour: neighbour, updater: updater, addon: addon))
+        dropdown.onShow = { [weak self] open in
             watch.watch(open)
             if open { neighbour.look() }
+            // the note that the icon lives in Tidewall's menu now is shown once: closing the panel puts it away too
+            if !open, self?.addon.governed == true, !Settings.shared.governedNoteSeen { Settings.shared.governedNoteSeen = true }
         }
 
         nowPlaying = NowPlaying(library: Bundle.main.privateFrameworksPath! + "/libnowplaying.dylib")
