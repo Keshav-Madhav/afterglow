@@ -65,6 +65,8 @@ enum LyricsWeight: String, CaseIterable, Identifiable {
 enum LyricsMotion: String, CaseIterable, Identifiable {
     case lively = "Lively", calm = "Calm", still = "Still"
     var id: String { rawValue }
+    /// Shown as Fade: the light's Still is a steady glow, a different thing. (Stored as "Still", as before.)
+    var label: String { self == .still ? "Fade" : rawValue }
 }
 
 final class Settings: ObservableObject {
@@ -193,7 +195,8 @@ extension Settings {
         Field(key: "lyricsStyle", label: "Style", kind: .choice(LyricsStyle.allCases.map(\.rawValue)), help: "Shuffle gives each song a style of its own, the same every time."),
         Field(key: "lyricsSize", label: "Text size", kind: .slider(0.6...1.5), help: "Makes the lyrics larger or smaller in every style."),
         Field(key: "lyricsWeight", label: "Weight", kind: .choice(LyricsWeight.allCases.map(\.rawValue)), help: "How heavy the letters are. Bold is each style as designed."),
-        Field(key: "lyricsMotion", label: "Animation", kind: .choice(LyricsMotion.allCases.map(\.rawValue)), help: "How much each word moves as it lands: Lively as each style is designed, Calm softer, Still only fades in."),
+        Field(key: "lyricsMotion", label: "Animation", kind: .choice(LyricsMotion.allCases.map(\.rawValue)), help: "How much each word moves as it lands: Lively as each style is designed, Calm softer, Fade only fades in.",
+              words: LyricsMotion.allCases.map(\.label)),
         Field(key: "lyricsSpeed", label: "Pace", kind: .slider(-1...1), help: "How quickly the words of a line follow each other. Each line still starts on time."),
         Field(key: "lyricsLead", label: "Sync", kind: .slider(-1...1), help: "Moves all lyrics earlier or later, for when they run ahead of the singing or behind it."),
         Field(key: "motion", label: "Light", kind: .choice(Motion.allCases.map(\.rawValue)), help: "Off: no light. Still: a steady glow. Flow: moves at its own pace, without listening. Beat: follows the music and swells on the beat.",

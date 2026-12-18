@@ -222,9 +222,9 @@ struct Panel: View {
             .help(Settings.help("lyrics"))
         Group {
             sliderRow("lyricsSize", $settings.lyricsSize)
-            popupRow("lyricsWeight", LyricsWeight.allCases.map(\.rawValue),
+            popupRow("lyricsWeight", LyricsWeight.allCases.map { ($0.rawValue, $0.rawValue) },
                      Binding(get: { settings.lyricsWeight.rawValue }, set: { settings.lyricsWeight = LyricsWeight(rawValue: $0) ?? .bold }))
-            popupRow("lyricsMotion", LyricsMotion.allCases.map(\.rawValue),
+            popupRow("lyricsMotion", LyricsMotion.allCases.map { ($0.label, $0.rawValue) },
                      Binding(get: { settings.lyricsMotion.rawValue }, set: { settings.lyricsMotion = LyricsMotion(rawValue: $0) ?? .lively }))
             sliderRow("lyricsSpeed", $settings.lyricsSpeed)
             sliderRow("lyricsLead", $settings.lyricsLead)
@@ -327,9 +327,10 @@ struct Panel: View {
         Row(label: Settings.label(key), help: Settings.help(key)) { Toggle(Settings.label(key), isOn: on).toggleStyle(.switch).labelsHidden() }
     }
 
-    private func popupRow(_ key: String, _ options: [String], _ value: Binding<String>) -> some View {
+    /// options: (what it says, what's stored).
+    private func popupRow(_ key: String, _ options: [(String, String)], _ value: Binding<String>) -> some View {
         Row(label: Settings.label(key), help: Settings.help(key)) {
-            PopUp(label: Settings.label(key), items: options.map { ($0, $0, nil) }, selection: value)
+            PopUp(label: Settings.label(key), items: options.map { ($0.0, $0.1, nil) }, selection: value)
         }
     }
 
