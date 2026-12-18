@@ -161,14 +161,15 @@ struct Panel: View {
                 // (switched off for a meeting, you can still pause; the glyph, not its hit area, lines up)
                 if !idle { PlayerButtons(scene: scene).padding(.trailing, -7) }
             }
-            // Ember's one haze: a warm wash across the song's row while it plays, inside the panel's 6 pt inset like a
-            // well, strongest under the cover (barely there on the light material)
-            .background {
+            // Ember's one haze: a warm glow behind the cover and the song's name while it plays, inside the row (and the
+            // panel's 6 pt inset), fading to nothing before any edge, so it reads as light and not a selection (barely
+            // there on the light material)
+            .background(alignment: .leading) {
                 if !idle, !off {
                     let haze = Ember.pair(0xFF8A4C, 0xFF5B2E, 0.08, 0.22)
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .fill(LinearGradient(colors: [haze, haze.opacity(0.45), haze.opacity(0)], startPoint: .leading, endPoint: .trailing))
-                        .padding(.leading, -(Panel.margin - Panel.inset)).padding(.trailing, -Panel.chevron).padding(.vertical, -5)
+                    EllipticalGradient(stops: [.init(color: haze, location: 0), .init(color: haze.opacity(0.6), location: 0.45), .init(color: haze.opacity(0), location: 1)],
+                                       center: .center, startRadiusFraction: 0, endRadiusFraction: 0.5)
+                        .frame(width: 250, height: 54).offset(x: -(Panel.margin - Panel.inset))
                         .allowsHitTesting(false).accessibilityHidden(true)
                 }
             }

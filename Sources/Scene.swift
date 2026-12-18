@@ -267,6 +267,7 @@ final class Scene: ObservableObject {
         fromPalette = palette
         toPalette = p
         (words.accent, words.second) = LyricsColor.pick(p)
+        words.plain = LyricsColor.plain(p)
         coverLight = p.centreLight
         paletteMix = 0
         hasArt = true
@@ -491,4 +492,10 @@ enum LyricsColor {
     }
     /// Below this much colour (OKLab chroma) a cover is grey, and its lyrics white.
     static let greyBelow: Float = 0.012
+
+    /// The accent can't mark the sung word against white ones: it's colourless, or within 0.15 of white (OKLab).
+    static func plain(_ p: Palette) -> Bool {
+        let a = OK.lab(values(p).0), c = hypot(a.y, a.z)
+        return c < 0.04 || (1 - a.x) * (1 - a.x) + c * c < 0.15 * 0.15
+    }
 }

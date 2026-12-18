@@ -1110,6 +1110,7 @@ enum Check {
             state.show(Lyrics(lrc: lrc, length: 14))
             state.song = song.name
             (state.accent, state.second) = LyricsColor.pick(made.palette)
+            state.plain = LyricsColor.plain(made.palette)
             state.clock = { 6.2 }
             state.update(at: 6.2, active: true)
             let ir = ImageRenderer(content: LyricsView(state: state, size: size).frame(width: size.width, height: size.height))
@@ -1487,16 +1488,19 @@ enum Check {
                 let behind = band[band.count * 9 / 10]
                 // the sung word's colour: the cover's accent, as the scene picks it
                 let src = CGImageSourceCreateWithData(v.art as CFData, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) }!
-                let accent = LyricsColor.values(Palette(image: src)).0
+                let pal = Palette(image: src), accent = LyricsColor.values(pal).0, plain = LyricsColor.plain(pal)
                 func lin(_ c: Float) -> Double { let c = Double(c); return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
-                let ya = 0.2290 * lin(accent.x) + 0.6917 * lin(accent.y) + 0.0793 * lin(accent.z)
+                // (a plain accent: the sung word is white, the others 55% white over what's behind them)
+                let ya = plain ? 1 : 0.2290 * lin(accent.x) + 0.6917 * lin(accent.y) + 0.0793 * lin(accent.z)
+                let gamma = behind <= 0.0031308 ? behind * 12.92 : 1.055 * pow(behind, 1 / 2.4) - 0.055, dimmed = lin(Float(0.55 + 0.45 * gamma))
                 // under the middle glass: its median (the type on it is a small part)
                 let k = min(1.45, max(0.85, size.height / 900)), mw = min(520 * k, size.width - 80 * k - 40 * k - 400 * k)
                 let glass = luminances(made.all, CGRect(x: (size.width - mw) / 2 / size.width + 0.02, y: (size.height - 104 * k) / size.height + 0.01,
                                                         width: mw / size.width - 0.04, height: 64 * k / size.height - 0.02)).sorted()
                 let g = glass[glass.count / 2]
-                let line = String(format: "behind the lyrics %.3f (veil %.0f%%): white words %.1f:1, the sung word %.1f:1; under the glass %.3f: white type %.1f:1",
-                                  behind, veil * 100, ratio(1, behind), ratio(ya, behind), g, ratio(1, g))
+                let line = String(format: "behind the lyrics %.3f (veil %.0f%%): white words %.1f:1, the sung word %.1f:1", behind, veil * 100, ratio(1, behind), ratio(ya, behind))
+                    + (plain ? String(format: " (marked by brightness: the other words %.1f:1, and the sung one %.1f:1 brighter than them)", ratio(dimmed, behind), ratio(1, dimmed)) : "")
+                    + String(format: "; under the glass %.3f: white type %.1f:1", g, ratio(1, g))
                 contrast.append((v.name, line))
                 print("contrast, \(v.name) cover: \(line)")
             }
@@ -1621,6 +1625,22 @@ enum Check {
                 }
             }
         }
+        // a colourless accent can't mark the sung word: the others are dimmed instead (and nothing else is coloured)
+        func palette(_ d: Data) -> Palette { Palette(image: CGImageSourceCreateWithData(d as CFData, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) }!) }
+        let covers = Dictionary(uniqueKeysWithValues: testCovers().map { ($0.name, $0.data) })
+        let white = paintCover(SIMD3(0.98, 0.97, 0.95), SIMD3(0.88, 0.86, 0.83), SIMD3(1, 1, 1))
+        say(LyricsColor.plain(palette(covers["grey"]!)) && LyricsColor.plain(palette(white)) && !LyricsColor.plain(palette(covers["vivid red"]!))
+            && !LyricsColor.plain(palette(covers["deep blue"]!)), "grey and near-white covers mark the sung word by brightness; coloured ones by their accent")
+        say(Lettering.rest(0.94, true) == 0.55 && Lettering.rest(0.3, true) == 0.3 && Lettering.rest(0.94, false) == 0.94,
+            "marked by brightness, the words that aren't sung are dimmed to 55% (never brightened); otherwise as each style has them")
+        if let r = try? Renderer(shaderSource: App.shaderSource()) {
+            let scene = Scene(loader: ArtworkLoader(renderer: r))
+            scene.audio.simulated = true
+            scene.update(Track(title: "White Rooms", artist: "Paper Harbour", artKey: "white", playing: true), art: white)
+            let end = Date().addingTimeInterval(8)
+            while scene.art == nil && Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+            say(scene.words.plain, "a near-white cover on screen: its lyrics are marked by brightness (on the desktop, the lock screen and Full Screen alike)")
+        }
         return fails == 0 ? 0 : 1
     }
 
@@ -1664,6 +1684,7 @@ enum Check {
                         state.song = "colours \(index)"
                         state.accent = Color(.displayP3, red: Double(a.x), green: Double(a.y), blue: Double(a.z))
                         state.second = Color(.displayP3, red: Double(c2.x), green: Double(c2.y), blue: Double(c2.z))
+                        state.plain = now && LyricsColor.plain(made.palette)
                         let at = style == .words ? 6.2 : 7.0
                         state.clock = { at }
                         state.update(at: at, active: true)

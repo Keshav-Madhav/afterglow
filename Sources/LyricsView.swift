@@ -19,6 +19,9 @@ final class LyricsState: ObservableObject {
     @Published private(set) var showing = false
     @Published var accent = Color.white
     @Published var second = Color.white
+    /// The accent is colourless or close to white (a grey or white cover), so it can't mark the sung word: that word is
+    /// marked by brightness instead, full white with the others dimmed (`Lettering.rest`). No hue is brought in.
+    @Published var plain = false
     @Published private(set) var seen = true                 // false while no screen shows them (see `shown(by:_:)`)
     private var seers: [ObjectIdentifier: Bool] = [:]
     /// Each screen's desktop, and the lock screen, says whether it shows the lyrics (nil: it is gone). They move while any
@@ -57,7 +60,7 @@ struct LyricsView: View {
         ZStack {
             if let l = state.lyrics, state.showing {
                 let style = settings.lyricsStyle.chosen(for: state.song)
-                if style == .words { WordsCard(card: l.cards[safe: state.card], word: state.word, accent: state.accent, size: size).id(state.card).transition(.card(Lettering.motion)) }
+                if style == .words { WordsCard(card: l.cards[safe: state.card], word: state.word, accent: state.accent, plain: state.plain, size: size).id(state.card).transition(.card(Lettering.motion)) }
                 else if style != .lines { LyricsScene(state: state, style: style, size: size).transition(.opacity) }
                 else { Lines(lines: l.lines, line: state.line, word: state.lineWord, size: size).transition(.opacity) }
             }
@@ -70,7 +73,7 @@ struct LyricsView: View {
 
 /// Big words that land one at a time; the one being sung wears the cover's colour.
 private struct WordsCard: View {
-    let card: Lyrics.Card?, word: Int, accent: Color, size: CGSize
+    let card: Lyrics.Card?, word: Int, accent: Color, plain: Bool, size: CGSize
     var body: some View {
         if let card {
             let longest = card.rows.map { r in r.map { card.words[$0].text.count }.reduce(0, +) + r.count - 1 }.max() ?? 1
@@ -84,8 +87,8 @@ private struct WordsCard: View {
                             Text(card.words[i].text)
                                 .font(.system(size: font, weight: Lettering.weight(.heavy)))
                                 .tracking(-font * 0.03)
-                                .foregroundStyle(here ? accent : .white)
-                                .opacity(here ? 1 : sung ? 0.94 : 0)
+                                .foregroundStyle(here && !plain ? accent : .white)
+                                .opacity(here ? 1 : sung ? Lettering.rest(0.94, plain) : 0)
                                 .scaleEffect(here || sung ? 1 : 1 - 0.18 * m, anchor: .bottom)
                                 .offset(y: here || sung ? 0 : font * 0.34 * m)
                                 .blur(radius: here || sung ? 0 : 7 * m)
@@ -144,6 +147,9 @@ enum Lettering {
     static var motion: Double { switch Settings.shared.lyricsMotion { case .lively: 1; case .calm: 0.4; case .still: 0 } }
     /// A value that runs from 0 to 1 as a word arrives (a pop, a slide), with only `motion` of its travel left.
     static func settle(_ k: Double) -> Double { 1 - motion * (1 - k) }
+    /// How strong a word that isn't the sung one is drawn: as each style has it, or (`plain`: the accent can't mark the
+    /// sung word) at most 55%, so the sung word, full white, stands out by brightness.
+    static func rest(_ opacity: Double, _ plain: Bool) -> Double { plain ? min(opacity, 0.55) : opacity }
 
     private static var steps: Int { switch Settings.shared.lyricsWeight { case .bold: 0; case .regular: 2; case .light: 4 } }
     private static let ladder: [Font.Weight] = [.ultraLight, .thin, .light, .regular, .medium, .semibold, .bold, .heavy, .black]

@@ -10,7 +10,7 @@ struct LyricsScene: View {
     var body: some View {
         TimelineView(.animation(minimumInterval: Power.onBattery ? 1 / 40 : 1 / 60, paused: !state.showing || !state.seen)) { _ in
             if let l = state.lyrics {
-                let t = state.clock(), p = Painter(t: t, size: size, accent: state.accent, second: state.second)
+                let t = state.clock(), p = Painter(t: t, size: size, accent: state.accent, second: state.second, plain: state.plain)
                 switch style {
                 case .wall: Wall(painter: p, card: state.card, lyrics: l)
                 default:
@@ -117,6 +117,9 @@ final class PathMap {
 
 private struct Painter {
     let t: Double, size: CGSize, accent: Color, second: Color
+    var plain = false                                       // (LyricsState.plain: the sung word is marked by brightness)
+    /// The sung word's colour: the accent, or white when it's too close to white to tell.
+    var marked: Color { plain ? .white : accent }
     private var ts: CGFloat { Lettering.size }
     private var m: Double { Lettering.motion }
     private func settle(_ k: Double) -> Double { Lettering.settle(k) }
@@ -203,7 +206,7 @@ private struct Painter {
             dot(g, w.at, 8 * pop, .white.opacity(fade))
             dot(g, w.at, 4.5 * pop, (here ? accent : second).opacity(fade))
             label(g, sung.text, at: CGPoint(x: w.at.x, y: w.at.y + (w.above ? -1 : 1) * (font * 0.80 + 8) + (1 - pop) * font * 0.3 * (w.above ? 1 : -1)), size: font,
-                  color: here ? accent : .white, opacity: fade * smooth(age / 0.14) * (here ? 1 : 0.88), scale: (0.72 + 0.28 * pop) * (here ? 1.06 : 1))
+                  color: here ? marked : .white, opacity: fade * smooth(age / 0.14) * (here ? 1 : Lettering.rest(0.88, plain)), scale: (0.72 + 0.28 * pop) * (here ? 1.06 : 1))
         }
     }
 
@@ -245,7 +248,7 @@ private struct Painter {
                 s.closeSubpath()
                 g.fill(s, with: .color(.white))
                 let up = i > 0 && i + 1 < n ? star(i - 1).y + star(i + 1).y > 2 * p.y : i % 2 == 0
-                label(g, words[i].text, at: CGPoint(x: p.x, y: p.y + (up ? -1 : 1) * (f * 0.95 + 8)), size: f, color: here ? accent : .white, opacity: smooth(age / 0.16) * (here ? 1 : 0.9), scale: 0.8 + 0.2 * pop, weight: .bold)
+                label(g, words[i].text, at: CGPoint(x: p.x, y: p.y + (up ? -1 : 1) * (f * 0.95 + 8)), size: f, color: here ? marked : .white, opacity: smooth(age / 0.16) * (here ? 1 : Lettering.rest(0.9, plain)), scale: 0.8 + 0.2 * pop, weight: .bold)
             }
         }
     }
@@ -286,7 +289,7 @@ private struct Painter {
                 guard age > 0 else { continue }
                 let pop = settle(land(age / 0.36))
                 dot(g, p, 6 * pop, .white.opacity(k))
-                label(g, w.text, at: CGPoint(x: p.x, y: p.y + (p.y < middle.y ? -1 : 1) * f * 0.85), size: f, color: here ? accent : .white, opacity: smooth(age / 0.14) * k * (here ? 1 : 0.9), scale: 0.76 + 0.24 * pop, weight: .bold)
+                label(g, w.text, at: CGPoint(x: p.x, y: p.y + (p.y < middle.y ? -1 : 1) * f * 0.85), size: f, color: here ? marked : .white, opacity: smooth(age / 0.14) * k * (here ? 1 : Lettering.rest(0.9, plain)), scale: 0.76 + 0.24 * pop, weight: .bold)
             }
         }
         glow(g, middle, 40, accent, 0.5); dot(g, middle, 5, .white)
@@ -303,7 +306,7 @@ private struct Painter {
             let w = words[now - back], place = Double(back) - 1 + k           // 0 = sung now, 1 and 2 above it
             let fresh = back == 0, f = fit(w.text, big)
             let y = middle.y + size.height * 0.10 - place * size.height * 0.175 * ts + (fresh ? (1 - landed) * size.height * 0.10 : 0)
-            label(g, w.text, at: CGPoint(x: middle.x, y: y), size: f, color: fresh ? accent : .white, opacity: fresh ? smooth(age / 0.10) : max(0, 1 - 0.42 * place),
+            label(g, w.text, at: CGPoint(x: middle.x, y: y), size: f, color: fresh ? marked : .white, opacity: fresh ? smooth(age / 0.10) : Lettering.rest(max(0, 1 - 0.42 * place), plain),
                   scale: fresh ? 0.86 + 0.14 * landed : max(0.3, 1 - 0.36 * place), blur: fresh ? 0 : max(0, place - 1.2) * 4)
         }
     }
@@ -324,7 +327,8 @@ private struct Painter {
                 guard typed > 0, t >= w.start else { break }
                 let last = i == words.count - 1, here = n == now && t < w.end
                 if i > 0 { out = out + Text(last && words.count > 2 ? "(" : ".").foregroundColor(.white.opacity(0.5)) }
-                out = out + Text(String(s.prefix(typed))).foregroundColor(here ? .white : i == 0 ? accent : last && words.count > 2 ? accent.mix(with: .white, by: 0.45) : i % 2 == 0 ? second : .white.opacity(0.92))
+                out = out + Text(String(s.prefix(typed))).foregroundColor(here ? .white : plain ? .white.opacity(Lettering.rest(0.92, true))
+                    : i == 0 ? accent : last && words.count > 2 ? accent.mix(with: .white, by: 0.45) : i % 2 == 0 ? second : .white.opacity(0.92))
                 if last, typed == s.count { out = out + Text(words.count > 2 ? ");" : ";").foregroundColor(.white.opacity(0.5)); cursor = t < w.end + 0.6 || n == now }
             }
             if n == now, cursor, Int(t * 2.2) % 2 == 0 || t < (l.lines[n].end) { out = out + Text("▌").foregroundColor(accent) }
@@ -389,8 +393,9 @@ private struct Wall: View {
                         ForEach(Array(r), id: \.self) { i in
                             let age = t - c.words[i].start, k = land(age / 0.30), here = age >= 0 && t < c.words[i].end
                             Text(c.words[i].text.uppercased()).font(.system(size: f, weight: Lettering.weight(.black))).tracking(-f * 0.035)
-                                .foregroundStyle(here ? painter.accent : .white)
-                                .scaleEffect(age < 0 ? 1 : 1 + 1.1 * (1 - k) * m).opacity(smooth(age / 0.10)).blur(radius: max(0, 1 - age / 0.14) * 8 * m)
+                                .foregroundStyle(here ? painter.marked : .white)
+                                .scaleEffect(age < 0 ? 1 : 1 + 1.1 * (1 - k) * m).opacity(smooth(age / 0.10) * (here ? 1 : Lettering.rest(1, painter.plain)))
+                                .blur(radius: max(0, 1 - age / 0.14) * 8 * m)
                         }
                     }
                     .fixedSize()
