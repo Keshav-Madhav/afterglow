@@ -42,9 +42,9 @@ import SwiftUI
 /// `Afterglow --check fullscreen` opens Full Screen far outside every display, with an invented song: the window, the
 /// desktop under it resting, the controls and pointer going after 2.5 s of stillness and coming back with the mouse, its
 /// keys, a seek, and leaving it (the desktop draws again). It never takes the keyboard or hides your pointer.
-/// `Afterglow --check fullscreen-shots <folder>` draws Full Screen's three layouts at 2560×1600 with the real renderer (a
-/// made cover, an invented song and lines), controls shown and gone, on a dark and a light cover, and with nothing
-/// playing: JPEGs and an index.html beside them.
+/// `Afterglow --check fullscreen-shots <folder>` draws Full Screen at 2560×1600 with the real renderer (a made cover, an
+/// invented song and lines), controls shown and gone, on a dark and a light cover, and with nothing playing, and the lyric
+/// colours' before-and-after strip (`-strip NO`: without): JPEGs and an index.html beside them.
 /// The offline checks keep their settings in a scratch domain (`app.afterglow.check`), never in yours.
 enum Check {
     static func run(_ args: [String]) -> Int32 {
@@ -831,8 +831,8 @@ enum Check {
             + ".pair{display:flex;gap:14px}.light{background:linear-gradient(135deg,#9fb6d6,#e7c9b3);padding:14px;border-radius:10px}"
             + ".dark{background:linear-gradient(135deg,#1d2433,#3c2a3a);padding:14px;border-radius:10px}img{width:300px;display:block}</style>"
             + "<h1>Afterglow’s panel, drawn off screen</h1><p style='max-width:760px'>Drawn by <code>Afterglow --check shots</code> in a window outside every display. "
-            + "Off screen AppKit draws its controls in their inactive look: switches and sliders are grey here where the open panel shows them in "
-            + "the accent colour (a switch is on when its knob is on the right). The panel's material is drawn as macOS draws it with Reduce "
+            + "Off screen AppKit draws switches in their inactive look: grey here where the open panel shows them in Ember's red (a switch is "
+            + "on when its knob is on the right); sliders show their tint. The panel's material is drawn as macOS draws it with Reduce "
             + "Transparency (its window background), so text colours read as they will. The backdrops stand in for a desktop.</p>"
         for shot in shots {
             s.enabled = !shot.off
@@ -854,7 +854,7 @@ enum Check {
                 addon.pretend(governed: shot.governed)
                 let panel = Panel(scene: shot.playing ? playing : idle, audio: watch, neighbour: neighbour, updater: updater, addon: addon,
                                   unfolded: shot.fold, screens: screens)
-                let host = NSHostingView(rootView: panel.fixedSize())
+                let host = NSHostingView(rootView: panel.fixedSize().environment(\.controlActiveState, .key))
                 let size = host.fittingSize
                 let back = Backing(frame: NSRect(origin: .zero, size: size))
                 host.frame = back.bounds
@@ -1076,7 +1076,7 @@ enum Check {
         _ = NSApplication.shared
         let r = try Renderer(shaderSource: App.shaderSource()), size = CGSize(width: 1200, height: 750), scale = 2
         // nothing real: a cover made on this Mac for an invented song, and invented lines
-        let song = Track(title: "Low Sun", artist: "Harbour Lights", album: a.count > 1 ? a[1] : "Westward")
+        let song = Track(title: "Low Sun", artist: "Harbour Lights", album: a.count > 1 ? a[1] : "Slow Lights")       // (a made cover in Ember's reds)
         guard let data = MadeCover.make(for: song, side: 1400), let made = ArtworkLoader(renderer: r).load(data) else { throw Failure("no cover") }
         if let keep = UserDefaults.standard.string(forKey: "keepCover") { try data.write(to: URL(fileURLWithPath: keep)) }   // (-keepCover <png>)
         var u = Uniforms()
@@ -1131,11 +1131,14 @@ enum Check {
         NSGraphicsContext.current = NSGraphicsContext(cgContext: c, flipped: false)
         let clock = NSAttributedString(string: "Fri 9:41", attributes: [.font: NSFont.systemFont(ofSize: 13, weight: .medium), .foregroundColor: NSColor.white])
         clock.draw(at: NSPoint(x: size.width - 16 - clock.size().width, y: bar.minY + (24 - clock.size().height) / 2))
-        if let icon = NSImage(systemSymbolName: "inset.filled.rectangle", accessibilityDescription: nil)?
-            .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 14, weight: .regular).applying(NSImage.SymbolConfiguration(paletteColors: [.white]))) {
-            icon.draw(in: NSRect(x: size.width - 16 - clock.size().width - 14 - icon.size.width, y: bar.minY + (24 - icon.size.height) / 2,
-                                 width: icon.size.width, height: icon.size.height))
-        }
+        // Afterglow's glyph, white as macOS draws a template on a dark menu bar
+        let glyph = Ember.glyph, g = NSRect(x: size.width - 16 - clock.size().width - 14 - 16, y: bar.minY + 4, width: 16, height: 16)
+        NSImage(size: g.size, flipped: false) { r in
+            glyph.draw(in: r)
+            NSColor.white.set()
+            r.fill(using: .sourceAtop)
+            return true
+        }.draw(in: g)
         NSGraphicsContext.restoreGraphicsState()
         guard let image = c.makeImage() else { throw Failure("nothing drawn") }
         var quality = 0.86, bytes = 0
@@ -1283,7 +1286,7 @@ enum Check {
         return fails == 0 ? 0 : 1
     }
 
-    /// Full Screen's three layouts, drawn off screen: see the header.
+    /// Full Screen, drawn off screen: see the header.
     private static func fullscreenShots(_ dir: String) throws {
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
@@ -1300,10 +1303,17 @@ enum Check {
             let p = c.data!.assumingMemoryBound(to: UInt8.self)
             return (0..<1024).reduce(0.0) { $0 + 0.2126 * Double(p[$1 * 4]) + 0.7152 * Double(p[$1 * 4 + 1]) + 0.0722 * Double(p[$1 * 4 + 2]) } / 1024 / 255
         }
-        /// Of a few invented albums, the darkest or the lightest cover MadeCover makes for this artist.
+        /// Of a few invented albums, the darkest or the lightest cover MadeCover makes for this artist. (Not a violet or magenta
+        /// one: a cover's colours come through in the lyrics and the light, and those would muddle how Ember's own read.)
         func album(_ artist: String, lightest: Bool) -> (name: String, data: Data, light: Double) {
+            func violet(_ d: Data) -> Bool {
+                guard let i = CGImageSourceCreateWithData(d as CFData, nil).flatMap({ CGImageSourceCreateImageAtIndex($0, 0, nil) }) else { return false }
+                let a = OK.lab(Palette(image: i).a), h = (atan2(a.z, a.y) * 180 / .pi + 360).truncatingRemainder(dividingBy: 360)
+                return h > 270 && h < 350
+            }
             let all = ["Night Ferry", "Amber Hours", "Low Tide", "Glasshouse", "Summer Static", "Coastline", "Westward", "Paper Moon", "Saltwater",
                        "Lantern Season", "Blue Hour", "Orchard"].compactMap { a in MadeCover.make(for: Track(title: "x", artist: artist, album: a)).map { (a, $0, luminance($0)) } }
+                .filter { !violet($0.1) }
             return (lightest ? all.max { $0.2 < $1.2 } : all.min { $0.2 < $1.2 })!
         }
         func stage(_ t: Track, _ art: Data?) -> (Scene, FullScreen) {
@@ -1376,62 +1386,44 @@ enum Check {
             (name: "light", track: Track(title: "Salt and Honey", artist: lightArtist, album: light.name, artKey: "made-light", playing: true, length: 251, at: 72, when: now, canSeek: true),
              art: paleData, brightness: 1.0, note: String(format: "a light cover: the lightest made one (album “%@”) lightened 2 EV, %.0f%% light, at full brightness", light.name, luminance(paleData) * 100)),
         ]
-        // which layouts (-layouts Glass,Clock), each with its letter on the contact page
-        let letters: [FullScreenLayout: String] = [.cinematic: "A", .glass: "A2", .clock: "A3", .split: "B", .minimal: "C"]
-        let chosen = (UserDefaults.standard.string(forKey: "layouts")?.split(separator: ",").compactMap { FullScreenLayout(rawValue: String($0)) }).flatMap { $0.isEmpty ? nil : $0 }
-            ?? FullScreenLayout.allCases
-        let layouts = chosen.map { ($0, letters[$0] ?? "?") }
-        // a fixed moment for the clock (Friday 18 December, 9:41) and the volume: nothing of this Mac's
-        let fixed = DateComponents(calendar: Calendar(identifier: .gregorian), timeZone: .current, year: 2026, month: 12, day: 18, hour: 9, minute: 41).date
         var drawn: [String: String] = [:]                       // file: what it shows
         for v in covers {
             s.brightness = v.brightness
             let (scene, fs) = stage(v.track, v.art)
-            (fs.fixedNow, fs.volume, fs.setVolume) = (fixed, { 0.62 }, { _ in })
-            for (layout, letter) in layouts {
-                s.fullscreenLayout = layout
-                for shown in [true, false] {
-                    fs.pretend(controls: shown)
-                    let file = "\(letter)-\(v.name)-\(shown ? "controls" : "still")"
-                    try write(file, scene, fs)
-                    drawn[file] = "\(layout.rawValue), \(shown ? "controls shown (the pointer moved)" : "controls gone (2.5 s still)"), \(v.note)"
-                }
+            for shown in [true, false] {
+                fs.pretend(controls: shown)
+                let file = "glass-\(v.name)-\(shown ? "controls" : "still")"
+                try write(file, scene, fs)
+                drawn[file] = "\(shown ? "Controls shown (the pointer moved)" : "Controls gone (2.5 s still)"), \(v.note)"
             }
         }
         s.brightness = 0.85
         let (idle, idleFS) = stage(Track(), nil)
-        s.fullscreenLayout = layouts.first?.0 ?? .cinematic
         idleFS.pretend(controls: true)
         try write("idle", idle, idleFS)
-        drawn["idle"] = "Nothing playing (the same in every layout), controls shown"
+        drawn["idle"] = "Nothing playing, the way out shown"
 
         // the contact page
-        let pick = UserDefaults.standard.string(forKey: "pick"), why = UserDefaults.standard.string(forKey: "why")
-        let title = UserDefaults.standard.string(forKey: "title") ?? "Afterglow Full Screen: its layouts"
+        let title = UserDefaults.standard.string(forKey: "title") ?? "Afterglow Full Screen"
         var html = "<!doctype html><meta charset=utf-8><title>\(title)</title><style>"
-            + "body{font:14px -apple-system,system-ui;margin:28px;background:#141416;color:#e8e6e3}h1{font-size:22px;margin:0 0 6px}"
-            + "p{max-width:980px;line-height:1.45;color:#bdbab5}.pick{background:#2a2433;border:1px solid #6b4fa8;border-radius:10px;padding:12px 16px;color:#f1ecff;max-width:980px}"
-            + "h2{font-size:18px;margin:34px 0 4px}h2 b{display:inline-block;width:28px;height:28px;line-height:28px;text-align:center;border-radius:6px;background:#e8e6e3;color:#141416;margin-right:8px}"
+            + "body{font:14px -apple-system,system-ui;margin:28px;background:#0e0908;color:#f5ebe6}h1{font-size:22px;margin:0 0 6px}"
+            + "p{max-width:980px;line-height:1.45;color:#b49d95}h2{font-size:18px;margin:34px 0 4px}"
             + ".row{display:grid;grid-template-columns:repeat(2,1fr);gap:14px;margin-top:10px;max-width:1700px}figure{margin:0}img{width:100%;display:block;border-radius:6px}"
-            + "figcaption{font-size:12px;color:#9c9893;margin-top:5px}a{color:inherit}"
-            + ".strip{border-collapse:separate;border-spacing:8px;margin-top:6px}.strip th{font-weight:600;color:#bdbab5;text-align:left;font-size:12px;white-space:nowrap}"
+            + "figcaption{font-size:12px;color:#b49d95;margin-top:5px}a{color:inherit}"
+            + ".strip{border-collapse:separate;border-spacing:8px;margin-top:6px}.strip th{font-weight:600;color:#b49d95;text-align:left;font-size:12px;white-space:nowrap}"
             + ".strip td{width:22%}.strip img{border-radius:4px}</style>"
             + "<h1>\(title)</h1><p>Drawn by <code>Afterglow --check fullscreen-shots</code> at 2560×1600 (a 1280×800 pt display at 2×): "
             + "the background is the real renderer's frame, exactly as the desktop draws it; the lyrics, the song and the controls are Full Screen's own views. "
             + "Nothing real: covers made on this Mac (MadeCover) for invented songs and artists, and invented lyric lines, in the Words style a moment into the second line. "
-            + "The controls are white on the picture in every layout (they don't follow light or dark mode), so “light and dark” here means a dark cover and a light one. "
+            + "The controls are white on the picture (they don't follow light or dark mode), so “light and dark” here means a dark cover and a light one. "
             + "MadeCover only makes dusks, so the light one is a made cover lightened by 2 EV, standing in for the white covers real albums often have. "
-            + "The clock shows a fixed time (Friday 18 December, 9:41) and the volume a fixed level. Glass: macOS draws no glass or material in a window off screen, "
-            + "so in these pictures it's drawn from the picture behind it (blurred, a little darkened, lit at the rim); on screen it's the system's own Liquid Glass "
-            + "(macOS 26 and later) or its frosted material (macOS 15). Click any picture for full size.</p>"
-        if let pick, let why { html += "<p class=pick><b>My pick: \(pick).</b> \(why)</p>" }
-        for (layout, letter) in layouts {
-            html += "<h2><b>\(letter)</b>\(layout.rawValue)</h2><p>\(layout.about)</p><div class=row>"
-            for file in ["\(letter)-dark-controls", "\(letter)-dark-still", "\(letter)-light-controls", "\(letter)-light-still"] {
-                html += "<figure><a href=\"\(file).jpg\"><img src=\"\(file).jpg\" alt=\"\(drawn[file] ?? file)\"></a><figcaption>\(drawn[file] ?? file)</figcaption></figure>"
-            }
-            html += "</div>"
+            + "Glass: macOS draws no glass or material in a window off screen, so in these pictures it's drawn from the picture behind it (blurred, lifted a "
+            + "little, lit at the rim); on screen it's the system's own Liquid Glass (macOS 26 and later) or its frosted material (macOS 15). Click any picture for full size.</p>"
+            + "<h2>Glass</h2><div class=row>"
+        for file in ["glass-dark-controls", "glass-dark-still", "glass-light-controls", "glass-light-still"] {
+            html += "<figure><a href=\"\(file).jpg\"><img src=\"\(file).jpg\" alt=\"\(drawn[file] ?? file)\"></a><figcaption>\(drawn[file] ?? file)</figcaption></figure>"
         }
+        html += "</div>"
         html += "<h2>Nothing playing</h2><div class=row><figure><a href=\"idle.jpg\"><img src=\"idle.jpg\" alt=\"Nothing playing\"></a><figcaption>\(drawn["idle"] ?? "")</figcaption></figure></div>"
         if UserDefaults.standard.object(forKey: "strip") == nil || UserDefaults.standard.bool(forKey: "strip") { html += try colourStrip(dir, renderer: r) }
         try html.write(toFile: (dir as NSString).appendingPathComponent("index.html"), atomically: true, encoding: .utf8)

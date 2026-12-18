@@ -105,6 +105,7 @@ struct Panel: View {
         .controlSize(.small)
         .font(.system(size: 13))
         .frame(width: Panel.width)
+        .tint(Ember.core)                               // (Ember: switches, sliders and accents in its red)
     }
 
     private func flip(_ f: Fold) { unfolded = unfolded == f ? nil : f }
@@ -137,8 +138,11 @@ struct Panel: View {
                 Group {
                     if let art { Image(nsImage: art).resizable().scaledToFill().saturation(off ? 0 : 1).opacity(off ? 0.55 : 1) }
                     else {
-                        Image(systemName: off && idle ? "inset.filled.rectangle" : "music.note").font(.system(size: 15, weight: .medium))
-                            .foregroundStyle(Panel.quiet).frame(maxWidth: .infinity, maxHeight: .infinity).background(.quaternary)
+                        Group {
+                            if off && idle { Image(nsImage: Ember.glyph).renderingMode(.template) }
+                            else { Image(systemName: "music.note").font(.system(size: 15, weight: .medium)) }
+                        }
+                        .foregroundStyle(Panel.quiet).frame(maxWidth: .infinity, maxHeight: .infinity).background(.quaternary)
                     }
                 }
                 .frame(width: 40, height: 40).clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
@@ -152,6 +156,15 @@ struct Panel: View {
                 Spacer(minLength: 4)
                 // (switched off for a meeting, you can still pause; the glyph, not its hit area, lines up)
                 if !idle { PlayerButtons(scene: scene).padding(.trailing, -7) }
+            }
+            // Ember's one haze: a warm glow behind the song while it plays (fainter on the light material)
+            .background(alignment: .leading) {
+                if !idle, !off {
+                    // (a gradient that fades out inside its own ellipse: soft without a blur)
+                    let haze = Ember.pair(0xE8452A, 0xFF5B2E, 0.18, 0.30)
+                    EllipticalGradient(colors: [haze, haze.opacity(0)], center: .center, startRadiusFraction: 0, endRadiusFraction: 0.5)
+                        .frame(width: 230, height: 100).offset(x: -60).allowsHitTesting(false).accessibilityHidden(true)
+                }
             }
         }
         .padding(.leading, Panel.margin)
@@ -174,7 +187,7 @@ struct Panel: View {
         if silent != nil || moved {
             VStack(spacing: 8) {
                 if let silent {
-                    Note(icon: "speaker.slash.fill", tint: .orange, fill: Color.orange.opacity(0.1)) {
+                    Note(icon: "speaker.slash.fill", tint: Ember.amber, fill: Ember.pair(0xA8501A, 0xF2944A, 0.10, 0.13)) {     // (a warning: Ember's burnt orange)
                         Text("The light can’t hear your music").font(.system(size: 12, weight: .semibold))
                         Text("Turn on Afterglow in Privacy & Security → System Audio Recording Only.").font(.system(size: 11.5))
                             .foregroundStyle(Panel.quiet).fixedSize(horizontal: false, vertical: true)
@@ -187,7 +200,8 @@ struct Panel: View {
                     }
                 }
                 if moved {
-                    Note(icon: "menubar.rectangle", tint: .accentColor, fill: Color.accentColor.opacity(0.08), close: { settings.governedNoteSeen = true }) {
+                    // (news: Ember's deep red; its glyph lifted to read on the dark material)
+                    Note(icon: "menubar.rectangle", tint: Ember.pair(0x7C1A10, 0xFF6A45), fill: Ember.pair(0x7C1A10, 0x5C120C, 0.08, 0.45), close: { settings.governedNoteSeen = true }) {
                         Text("Now in Tidewall’s menu").font(.system(size: 12, weight: .semibold))
                         Text("Afterglow’s own icon hides\nwhile Tidewall runs.").font(.system(size: 11.5)).foregroundStyle(Panel.quiet)
                             .fixedSize(horizontal: false, vertical: true)
@@ -264,8 +278,6 @@ struct Panel: View {
 
     @ViewBuilder private var moreRows: some View {
         toggleRow("keepAwake", $settings.keepAwake)
-        popupRow("fullscreenLayout", FullScreenLayout.allCases.map { ($0.rawValue, $0.rawValue) },
-                 Binding(get: { settings.fullscreenLayout.rawValue }, set: { settings.fullscreenLayout = FullScreenLayout(rawValue: $0) ?? .cinematic }))
         toggleRow("autoUpdate", $settings.autoUpdate)
         Row(label: "Open at login", help: neighbour.tidewall == .absent ? "" : "Not needed with Tidewall: it opens Afterglow when it starts.") {
             Toggle("Open at login", isOn: Binding(get: { atLogin }, set: { on in
@@ -516,7 +528,8 @@ private struct Note<Content: View, Buttons: View>: View {
                     .accessibilityLabel("Dismiss").help("Dismiss")
                 }
             }
-            HStack(spacing: 8) { buttons }.buttonStyle(.bordered).fixedSize()
+            // (their words in Ember's red for text: the core red is too dark on a note's deep-red fill)
+            HStack(spacing: 8) { buttons }.buttonStyle(.bordered).fixedSize().tint(Ember.coreText)
         }
         .padding(.leading, Panel.margin - Panel.inset).padding(.trailing, 10).padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -631,7 +644,7 @@ private struct MenuItem: View {
             .contentShape(Rectangle())
             .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Color.primary.opacity(hover && enabled ? 0.08 : 0)))
             .overlay(alignment: .leading) {
-                if dot { Circle().fill(Color.accentColor).frame(width: 5, height: 5).padding(.leading, -1).accessibilityHidden(true) }
+                if dot { Circle().fill(Ember.core).frame(width: 5, height: 5).padding(.leading, -1).accessibilityHidden(true) }
             }
         }
         .buttonStyle(.plain)

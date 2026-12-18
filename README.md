@@ -37,7 +37,7 @@ Releases are made by `tools/release.sh X.Y.Z`: GitHub Actions builds, signs and 
 
 ## Use
 
-It lives in the menu bar (the filled rectangle). Works with any app that shows up in the
+It lives in the menu bar (a small screen with a low sun in it). Works with any app that shows up in the
 system's Now Playing: YouTube Music, Apple Music, Spotify, browsers. Its panel has Afterglow's switch and what's playing,
 then a row each for the cover (on or off), the lyrics (a style, or Off) and the light (Off, Still, Flow or Beat), each
 unfolding its fine-tuning; More holds the rest.
@@ -54,14 +54,11 @@ size (60 to 150%), their weight (Bold as designed, Regular or Light) and how muc
 or Fade, where words simply fade in), for every style at once.
 
 **Full Screen** (in the panel, ⌃⌘F while it's open) puts the song on one display with nothing else: the cover as the
-desktop draws it, the lyrics, the light round the edge and the notch, the song's name and its controls (play or pause,
-previous and next, where the song is, which you can drag when the player lets it be moved, and the lyrics' style). It
-opens on the display with the pointer. The controls and the pointer go after 2.5 s of stillness and come back when you
-move the mouse. Space plays or pauses, ← and → skip, L turns the lyrics on or off, Esc or F leaves. Five layouts, under
-More: Cinematic (big lyrics, the song bottom left, controls floating below), Glass (the song, playback and the lyrics'
-style in three mirrored pieces of glass along the bottom), Clock (the lock screen's look spread out: the time above, the
-song, playback and volume below), Split (the cover and the song on the left, the lyrics on the right) and Minimal (only
-the lyrics; the rest comes with the pointer). While it's up the desktop under
+desktop draws it, big lyrics in the middle, the light round the edge and the notch, and three pieces of macOS glass along
+the bottom, mirrored: the song, its playback with where it is (drag it to move through the song, when the player lets
+it), and the lyrics' style with the way out. It opens on the display with the pointer. The glass and the pointer go
+after 2.5 s of stillness and come back when you move the mouse. Space plays or pauses, ← and → skip, L turns the lyrics
+on or off, Esc or F leaves. While it's up the desktop under
 it rests, the display stays awake while music plays, and with nothing playing it says so, quietly.
 
 While the Mac is locked it shows the cover, the light, lyrics, a clock and a small player. Touch the Mac and
@@ -138,7 +135,8 @@ show isn't drawn again (a Still picture while lyrics are sung over it).
 | `Resources/TidewallAddon.json` | what Tidewall's Add-ons page shows: every setting, its words and ranges |
 | `Sources/Panel.swift`, `Dropdown.swift` | settings panel and the window it opens in |
 | `Sources/LockScreen.swift` | lock screen cover, clock and player (private window-server calls) |
-| `Sources/FullScreen.swift` | Full Screen: its window, keys, controls and three layouts |
+| `Sources/FullScreen.swift` | Full Screen: its window, keys and glass controls |
+| `Sources/Ember.swift`, `assets/icon/` | Afterglow's own colours (Ember), its menu-bar glyph, and the icon's sources |
 | `Sources/Check.swift` | `Afterglow --check ...` for testing |
 
 `Experiments/` is not part of the app: `Voice.swift` follows the singer by isolating the voice, and needs tuning on

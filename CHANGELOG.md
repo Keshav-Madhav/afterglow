@@ -4,16 +4,17 @@ Each release's section is its notes on GitHub and in the update itself (`tools/r
 
 ## [1.2.0]
 
-- **Full Screen.** The song on one display and nothing else: its cover as the desktop draws it, the lyrics, the light
-  round the edge, the song's name and its controls. Full Screen in the panel (⌃⌘F while it's open) opens it on the
-  display with the pointer; Esc or F leaves. The controls and the pointer go after 2.5 s of stillness and come back with
-  the mouse. Space plays or pauses, ← and → skip, L turns the lyrics on or off, and the lyrics' style is one click away.
-  Drag the progress line to move through the song, where the player lets it.
-- Five layouts for it, under More: Cinematic, Glass (macOS glass controls along the bottom, mirrored), Clock (the lock
-  screen's look, spread out), Split (the cover beside the lyrics) and Minimal (only the lyrics).
+- **Full Screen.** The song on one display and nothing else: its cover as the desktop draws it, big lyrics, the light
+  round the edge, and three pieces of macOS glass along the bottom (the song, its playback, the lyrics' style). Full
+  Screen in the panel (⌃⌘F while it's open) opens it on the display with the pointer; Esc or F leaves. The glass and the
+  pointer go after 2.5 s of stillness and come back with the mouse. Space plays or pauses, ← and → skip, L turns the
+  lyrics on or off. Drag the progress line to move through the song, where the player lets it.
 - While it's up, the desktop under it rests and Tidewall is told that screen is covered; the display stays awake while
   music plays. It shows the cover even with Cover as wallpaper off, and keeps it up while paused.
 - Tidewall can open it too: the add-on action `fullscreen`, listed in the manifest's new `actions`.
+- **A new look: Ember.** A new icon (a red sun under smoke) and menu-bar glyph, and the panel, Full Screen and the lock
+  screen's player in Ember's reds instead of the system's accent. Nothing in Afterglow's own colours is purple any more:
+  the light before any cover, and your own colours to start with, are Ember's glow and burnt orange.
 - **Lyrics take the cover's colour, always.** A cover with little colour (dark, washed out) gave every song the same
   warm yellow words; now they're tinted with the cover's own faint hue, and a grey cover gets white. Code's last word
   is a tint of the cover's colour too, not a fixed peach.

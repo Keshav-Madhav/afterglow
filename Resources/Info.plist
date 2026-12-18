@@ -4,6 +4,7 @@
   <key>CFBundleIdentifier</key><string>app.afterglow</string>
   <key>CFBundleName</key><string>Afterglow</string>
   <key>CFBundleExecutable</key><string>Afterglow</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>LSMinimumSystemVersion</key><string>15.0</string>
   <key>LSUIElement</key><true/>

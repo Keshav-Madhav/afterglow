@@ -60,21 +60,6 @@ enum LyricsWeight: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
-/// How Full Screen lays itself out. All three show the cover and the light exactly as the desktop does.
-enum FullScreenLayout: String, CaseIterable, Identifiable {
-    case cinematic = "Cinematic", glass = "Glass", clock = "Clock", split = "Split", minimal = "Minimal"
-    var id: String { rawValue }
-    var about: String {
-        switch self {
-        case .cinematic: return "Big lyrics in the middle, the song at the bottom left, controls floating below."
-        case .glass: return "Big lyrics in the middle; the song, its playback and the lyrics’ style in three glass pieces along the bottom, mirrored."
-        case .clock: return "The lock screen’s look, spread out: the time above, the song, playback and volume along the bottom."
-        case .split: return "The cover and the song on the left, the lyrics on the right."
-        case .minimal: return "Only the lyrics: the song and its controls come with the pointer."
-        }
-    }
-}
-
 /// How much the lyrics move: Lively is each style as designed, Calm softens every landing, slam and sway, Still lets
 /// words simply fade in.
 enum LyricsMotion: String, CaseIterable, Identifiable {
@@ -100,8 +85,7 @@ final class Settings: ObservableObject {
         "enabled": true, "showCover": true, "onlineCovers": true, "lyrics": true, "lyricsLead": 0.0, "lyricsSpeed": 0.0, "lyricsStyle": LyricsStyle.words.rawValue,
         "lyricsSize": 1.0, "lyricsWeight": LyricsWeight.bold.rawValue, "lyricsMotion": LyricsMotion.lively.rawValue, "showTitle": true, "keepCover": false, "aboveWindows": false, "lockScreen": true, "keepAwake": false,
         "motion": Motion.music.rawValue, "thickness": 26.0, "glow": 0.6, "reactivity": 0.6, "travel": 0.5, "brightness": 0.85,
-        "ownColors": false, "colorA": [0.66, 0.27, 1.0], "colorB": [0.16, 0.22, 1.0], "hiddenDisplays": [String](), "autoUpdate": true, "governedNoteSeen": false,
-        "fullscreenLayout": FullScreenLayout.cinematic.rawValue,
+        "ownColors": false, "colorA": Ember.list(Ember.lightA), "colorB": Ember.list(Ember.lightB), "hiddenDisplays": [String](), "autoUpdate": true, "governedNoteSeen": false,
     ]
 
     @Published var enabled: Bool { didSet { store.set(enabled, forKey: "enabled") } }
@@ -134,8 +118,6 @@ final class Settings: ObservableObject {
     @Published var hiddenDisplays: Set<String> { didSet { store.set(Array(hiddenDisplays), forKey: "hiddenDisplays") } }
     /// Look for a new version on GitHub at launch and every 6 hours, and install it while you're away (Update.swift).
     @Published var autoUpdate: Bool { didSet { store.set(autoUpdate, forKey: "autoUpdate") } }
-    /// How Full Screen is laid out (`-fullscreenLayout Split` for one run).
-    @Published var fullscreenLayout: FullScreenLayout { didSet { store.set(fullscreenLayout.rawValue, forKey: "fullscreenLayout") } }
     /// The panel's one-time note that the icon now lives in Tidewall's menu has been seen (not a setting Tidewall sees).
     @Published var governedNoteSeen: Bool { didSet { store.set(governedNoteSeen, forKey: "governedNoteSeen") } }
 
@@ -171,7 +153,6 @@ final class Settings: ObservableObject {
         hiddenDisplays = Set(store.stringArray(forKey: "hiddenDisplays") ?? [])
         autoUpdate = store.bool(forKey: "autoUpdate")
         governedNoteSeen = store.bool(forKey: "governedNoteSeen")
-        fullscreenLayout = FullScreenLayout(rawValue: store.string(forKey: "fullscreenLayout") ?? "") ?? .cinematic
     }
 
     var ownPalette: Palette { Palette(a: Settings.p3(colorA), b: Settings.p3(colorB)) }
@@ -229,8 +210,6 @@ extension Settings {
         Field(key: "colorB", label: "Second colour", kind: .color),
         Field(key: "aboveWindows", label: "Above windows", kind: .toggle, help: "The light runs round the screen edge over your windows. Off: behind them, on the desktop."),
         Field(key: "keepAwake", label: "Keep screen awake while playing", kind: .toggle, help: "Your display doesn’t dim or sleep while music plays."),
-        Field(key: "fullscreenLayout", label: "Full screen layout", kind: .choice(FullScreenLayout.allCases.map(\.rawValue)),
-              help: "How Full Screen shows the song: Cinematic (controls floating below), Glass (glass controls along the bottom), Clock (the lock screen’s look), Split (the cover beside the lyrics) or Minimal (only the lyrics)."),
         Field(key: "autoUpdate", label: "Check for updates automatically", kind: .toggle,
               help: "Looks for a new version on GitHub at launch and every 6 hours, and installs it while you’re away. Off: only when you ask."),
         Field(key: "hiddenDisplays", label: "Displays", kind: .displays, help: "Afterglow draws only on the displays switched on here."),
@@ -267,7 +246,6 @@ extension Settings {
         case "lyricsWeight": return lyricsWeight.rawValue
         case "lyricsMotion": return lyricsMotion.rawValue
         case "motion": return motion.rawValue
-        case "fullscreenLayout": return fullscreenLayout.rawValue
         case "colorA": return Settings.hex(colorA)
         case "colorB": return Settings.hex(colorB)
         case "hiddenDisplays": return hiddenDisplays.sorted()
@@ -300,7 +278,6 @@ extension Settings {
             case "lyricsWeight": lyricsWeight = LyricsWeight(rawValue: w)!
             case "lyricsMotion": lyricsMotion = LyricsMotion(rawValue: w)!
             case "motion": motion = Motion(rawValue: w)!
-            case "fullscreenLayout": fullscreenLayout = FullScreenLayout(rawValue: w)!
             default: return false
             }
         case .color:

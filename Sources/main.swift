@@ -46,7 +46,7 @@ final class App: NSObject, NSApplicationDelegate {
         scene.control = { [weak self] in self?.nowPlaying.send($0) }
 
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        item.button?.image = NSImage(systemSymbolName: "inset.filled.rectangle", accessibilityDescription: "Afterglow")
+        item.button?.image = Ember.glyph                // (a template: macOS colours it, and dims it while appearsDisabled)
         item.button?.target = self
         item.button?.action = #selector(togglePanel)
         item.button?.sendAction(on: [.leftMouseDown, .rightMouseDown])

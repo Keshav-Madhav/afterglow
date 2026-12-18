@@ -10,7 +10,8 @@ struct Palette: Equatable {
     /// their colour from it when the cover has too little for the light's (LyricsColor). nil: not from a cover.
     var cast: SIMD3<Float>?
 
-    static let resting = Palette(a: SIMD3(0.45, 0.25, 1.0), b: SIMD3(0.10, 0.45, 1.0))
+    /// Before any cover: Afterglow's own (Ember's glow and burnt orange).
+    static let resting = Palette(a: Ember.lightA, b: Ember.lightB)
 
     init(a: SIMD3<Float>, b: SIMD3<Float>) { self.a = a; self.b = b }
 

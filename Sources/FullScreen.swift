@@ -34,11 +34,8 @@ final class FullScreen: NSObject, ObservableObject {
         overControls = !hovered.isEmpty
     }
     /// For the renders: the picture behind the controls (and its scale), so glass can be drawn from it off screen, where
-    /// macOS draws no glass or material of its own; a fixed time for the clock; a fixed volume.
+    /// macOS draws no glass or material of its own.
     var backdrop: (image: CGImage, scale: CGFloat)?
-    var fixedNow: Date?
-    var volume: () -> Float = { SystemVolume.get() ?? 0.5 }
-    var setVolume: (Float) -> Void = { SystemVolume.set($0) }
     private var menuOpen = false
     private(set) var window: NSWindow?
     private(set) var screenKey = ""
@@ -335,30 +332,25 @@ final class FullScreen: NSObject, ObservableObject {
 
 // MARK: - what it shows
 
-/// The lyrics, the song and its controls, over the scene (drawn under it by a SceneView), in the chosen layout.
+/// The lyrics, big and in the middle, over the scene (drawn under it by a SceneView), and three pieces of glass along the
+/// bottom, mirrored about the middle: the song, its playback with where it is, and the lyrics' style with the way out.
+/// They come and go with the pointer. The glass is neutral; Ember marks what is live (the progress, what the pointer is on).
 struct FullScreenView: View {
     @ObservedObject var fs: FullScreen
     @ObservedObject var scene: Scene
-    @ObservedObject var settings = Settings.shared
     let size: CGSize
 
     /// Sizes follow the display a little: a 900 pt tall screen is 1.
     private var k: CGFloat { min(1.45, max(0.85, size.height / 900)) }
-    private var idle: Bool { scene.track.title.isEmpty }
 
     var body: some View {
         ZStack {
-            if idle {
+            if scene.track.title.isEmpty {
                 Idle(k: k, size: size)
                 ExitChip(fs: fs, k: k).controls(fs).frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, 44 * k)
             } else {
-                switch settings.fullscreenLayout {
-                case .cinematic: cinematic
-                case .glass: glass
-                case .clock: clock
-                case .split: split
-                case .minimal: minimal
-                }
+                LyricsView(state: scene.words, size: size)
+                glass
             }
             if let t = fs.toast {
                 Text(t).font(.system(size: 15 * k, weight: .semibold))
@@ -371,27 +363,9 @@ struct FullScreenView: View {
         .frame(width: size.width, height: size.height)
         .foregroundStyle(.white)
         .environment(\.colorScheme, .dark)
+        .tint(Ember.core)                                  // (keyboard focus, and anything else that takes the accent)
         .animation(.easeInOut(duration: 0.25), value: fs.toast)
     }
-
-    // MARK: A, cinematic: big lyrics in the middle, the song at the bottom left, a pill of controls below
-
-    private var cinematic: some View {
-        ZStack {
-            LyricsView(state: scene.words, size: size)
-            let pill = Pill(fs: fs, scene: scene, k: k)
-            HStack(alignment: .center, spacing: 12 * k) {
-                Thumb(fs: fs, side: 46 * k, k: k)
-                SongName(track: scene.track, k: k, title: 16, artist: 13.5)
-            }
-            .frame(maxWidth: max(120, (size.width - Pill.width(k)) / 2 - 64 * k), alignment: .leading)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-            .padding(.leading, 44 * k).padding(.bottom, 46 * k)
-            pill.controls(fs).frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, 40 * k)
-        }
-    }
-
-    // MARK: A2, glass: three pieces of glass along the bottom, mirrored about the middle
 
     /// Where the three pieces go: the song and the way out are the same size, the same distance from their edges, on
     /// one line with the playback between them.
@@ -406,11 +380,16 @@ struct FullScreenView: View {
     private var glass: some View {
         let f = FullScreenView.glassFrames(size, k), inset = 10 * k, art = f.left.height - 2 * inset
         return ZStack(alignment: .topLeading) {
-            LyricsView(state: scene.words, size: size)
             // the song (the cover's corners follow the glass's curve, an inset in from it)
             HStack(spacing: 12 * k) {
-                Thumb(fs: fs, side: art, k: k, round: art / 2 * 0.62)
-                SongName(track: scene.track, k: k, title: 15, artist: 12.5, shadow: false)
+                Thumb(fs: fs, side: art, round: art / 2 * 0.62, k: k)
+                VStack(alignment: .leading, spacing: 3 * k) {
+                    Text(scene.track.title).font(.system(size: 15 * k, weight: .semibold))
+                    if !scene.track.artist.isEmpty { Text(scene.track.artist).font(.system(size: 12.5 * k, weight: .medium)).opacity(0.74) }
+                }
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .accessibilityElement(children: .combine)
                 Spacer(minLength: 0)
             }
             .padding(.leading, inset).padding(.trailing, 18 * k)
@@ -425,117 +404,13 @@ struct FullScreenView: View {
             // the lyrics' style and the way out: the song's piece, mirrored
             HStack(spacing: 10 * k) {
                 Spacer(minLength: 0)
-                StyleButton(fs: fs, k: k, plain: true)
+                StyleButton(fs: fs, k: k)
                 Round(symbol: "arrow.down.right.and.arrow.up.left", name: "Exit Full Screen", size: art, glyph: 16 * k, help: "Exit Full Screen (Esc)", filled: true) { fs.close() }
             }
             .padding(.trailing, inset).padding(.leading, 18 * k)
             .glassPiece(fs, f.right, size, "right")
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
-    }
-
-    // MARK: A3, clock: the lock screen's player, spread out (its clock above; the song, playback and volume below)
-
-    private var clock: some View {
-        let side = min(330 * k, size.width * 0.27)
-        return ZStack {
-            LyricsView(state: scene.words, size: size).offset(y: size.height * 0.03)        // (as the lock screen lowers them)
-            ClockFace(fs: fs, k: k).frame(maxHeight: .infinity, alignment: .top).padding(.top, 50 * k)
-            VStack(spacing: 16 * k) {
-                HStack(alignment: .center, spacing: 0) {
-                    VStack(alignment: .leading, spacing: 3 * k) {
-                        Text(scene.track.title).font(.system(size: 21 * k, weight: .semibold))
-                        if !scene.track.artist.isEmpty { Text(scene.track.artist).font(.system(size: 15 * k, weight: .medium)).opacity(0.72) }
-                    }
-                    .lineLimit(1)
-                    .frame(width: side, alignment: .leading)
-                    .controls(fs, "song")
-                    Spacer(minLength: 0)
-                    Transport(scene: scene, size: 44 * k).controls(fs, "transport")
-                    Spacer(minLength: 0)
-                    HStack(spacing: 10 * k) {
-                        VolumeLine(fs: fs, k: k).frame(width: 120 * k)
-                        StyleButton(fs: fs, k: k, compact: true, filled: true)
-                        Round(symbol: "arrow.down.right.and.arrow.up.left", name: "Exit Full Screen", size: 36 * k, glyph: 15 * k, help: "Exit Full Screen (Esc)", filled: true) { fs.close() }
-                    }
-                    .frame(width: side, alignment: .trailing)
-                    .controls(fs, "settings")
-                }
-                ProgressLine(fs: fs, track: scene.track, k: k).frame(width: min(560 * k, size.width - 2 * side - 96 * k)).controls(fs, "progress")
-            }
-            .shadow(color: .black.opacity(0.45), radius: 10, y: 1)                              // (the lock screen's player)
-            .padding(.horizontal, 48 * k).padding(.bottom, 38 * k)
-            .frame(maxHeight: .infinity, alignment: .bottom)
-        }
-    }
-
-    // MARK: B, split: the cover and the song on the left, the lyrics on the right (as in Apple Music)
-
-    private var split: some View {
-        let side = min(size.width * 0.27, size.height * 0.44), left = size.width * 0.075, column = left + side + size.width * 0.045
-        return HStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 0) {
-                Group {
-                    if let p = fs.picture() { Image(nsImage: p).resizable().aspectRatio(contentMode: .fill) }
-                    else { Placeholder(k: k) }
-                }
-                .frame(width: side, height: side)
-                .clipShape(RoundedRectangle(cornerRadius: 14 * k, style: .continuous))
-                .shadow(color: .black.opacity(0.45), radius: 30 * k, y: 12 * k)
-                SongName(track: scene.track, k: k, title: 25, artist: 18, album: true).padding(.top, 24 * k)
-            }
-            .frame(width: side)
-            // (the cover and the song stay centred; the controls hang below them, and come and go)
-            .overlay(alignment: .bottom) {
-                VStack(spacing: 12 * k) {
-                    ProgressLine(fs: fs, track: scene.track, k: k, stacked: true)
-                    HStack(spacing: 0) {
-                        StyleButton(fs: fs, k: k, compact: true)
-                        Spacer(minLength: 8 * k)
-                        Playback(fs: fs, scene: scene, k: k)
-                        Spacer(minLength: 8 * k)
-                        ExitButton(fs: fs, k: k)
-                    }
-                }
-                .frame(width: side)
-                .alignmentGuide(.bottom) { $0[.top] - 26 * k }
-                .controls(fs)
-            }
-            .padding(.leading, left)
-            .frame(width: column, alignment: .leading)
-            LyricsView(state: scene.words, size: CGSize(width: size.width - column, height: size.height))
-        }
-        .frame(width: size.width, height: size.height, alignment: .leading)
-    }
-
-    // MARK: C, minimal: only the lyrics; the song and its controls come with the pointer, as a thin bar
-
-    private var minimal: some View {
-        ZStack {
-            LyricsView(state: scene.words, size: size)
-            VStack(spacing: 10 * k) {
-                ProgressLine(fs: fs, track: scene.track, k: k)
-                ZStack {
-                    HStack(spacing: 12 * k) {
-                        Thumb(fs: fs, side: 34 * k, k: k)
-                        SongName(track: scene.track, k: k, title: 14, artist: 12.5)
-                    }
-                    .frame(maxWidth: size.width / 2 - Playback.width(k) / 2 - 64 * k, alignment: .leading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    Playback(fs: fs, scene: scene, k: k)
-                    HStack(spacing: 6 * k) {
-                        StyleButton(fs: fs, k: k)
-                        ExitButton(fs: fs, k: k)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-                }
-            }
-            .padding(.horizontal, 44 * k)
-            .padding(.top, 54 * k).padding(.bottom, 34 * k)
-            .background(LinearGradient(colors: [.black.opacity(0), .black.opacity(0.5)], startPoint: .top, endPoint: .bottom))
-            .controls(fs)
-            .frame(maxHeight: .infinity, alignment: .bottom)
-        }
     }
 }
 
@@ -549,120 +424,7 @@ private extension View {
             .animation(.easeInOut(duration: fs.controlsShown ? 0.18 : 0.45), value: fs.controlsShown)
             .onHover { fs.hover(part, $0) }
     }
-}
 
-/// Nothing playing: a quiet glow in Afterglow's own colours, and what to do.
-private struct Idle: View {
-    let k: CGFloat, size: CGSize
-    var body: some View {
-        let p = Palette.resting
-        ZStack {
-            Color.black                       // (its own black, so the grain below blends with the glow and not with nothing)
-            RadialGradient(colors: [Color(.displayP3, red: Double(p.a.x), green: Double(p.a.y), blue: Double(p.a.z)).opacity(0.30),
-                                    Color(.displayP3, red: Double(p.b.x), green: Double(p.b.y), blue: Double(p.b.z)).opacity(0.10), .clear],
-                           center: .center, startRadius: 0, endRadius: size.height * 0.62)
-            if let g = Grain.image {          // (a dark gradient this wide bands in 8 bits; a faint grain hides the steps)
-                Image(decorative: g, scale: 1).resizable(resizingMode: .tile).blendMode(.overlay).opacity(0.05)
-            }
-            VStack(spacing: 12 * k) {
-                Image(systemName: "music.note").font(.system(size: 44 * k, weight: .light)).opacity(0.55)
-                Text("Nothing playing").font(.system(size: 30 * k, weight: .semibold)).opacity(0.92)
-                Text("Play music in any app, and its cover and lyrics fill this screen.").font(.system(size: 15 * k)).opacity(0.62)
-            }
-        }
-        .compositingGroup()
-    }
-}
-
-/// The title and artist (and album), one line each.
-private struct SongName: View {
-    let track: Track, k: CGFloat, title: CGFloat, artist: CGFloat
-    var album = false
-    var shadow = true
-    var body: some View {
-        VStack(alignment: .leading, spacing: 3 * k) {
-            Text(track.title).font(.system(size: title * k, weight: .semibold))
-            if !track.artist.isEmpty { Text(track.artist).font(.system(size: artist * k, weight: .medium)).opacity(0.74) }
-            if album, !track.album.isEmpty, track.album != track.title { Text(track.album).font(.system(size: artist * 0.8 * k)).opacity(0.5) }
-        }
-        .lineLimit(1)
-        .truncationMode(.tail)
-        .shadow(color: .black.opacity(shadow ? 0.5 : 0), radius: 8 * k, y: 1)
-        .accessibilityElement(children: .combine)
-    }
-}
-
-private struct Thumb: View {
-    @ObservedObject var fs: FullScreen
-    let side: CGFloat, k: CGFloat
-    var round: CGFloat?
-    var body: some View {
-        Group {
-            if let p = fs.picture() { Image(nsImage: p).resizable().aspectRatio(contentMode: .fill) } else { Placeholder(k: k * side / 120) }
-        }
-        .frame(width: side, height: side)
-        .clipShape(RoundedRectangle(cornerRadius: round ?? side * 0.16, style: .continuous))
-        .shadow(color: .black.opacity(0.4), radius: 8 * k, y: 2)
-        .accessibilityHidden(true)
-    }
-}
-
-private struct Placeholder: View {
-    let k: CGFloat
-    var body: some View {
-        ZStack {
-            Color.white.opacity(0.1)
-            Image(systemName: "music.note").font(.system(size: 40 * k, weight: .light)).opacity(0.5)
-        }
-    }
-}
-
-/// Previous, play or pause, next.
-private struct Playback: View {
-    @ObservedObject var fs: FullScreen
-    @ObservedObject var scene: Scene
-    let k: CGFloat
-    static func width(_ k: CGFloat) -> CGFloat { (38 + 48 + 38 + 2 * 10) * k }
-    var body: some View {
-        HStack(spacing: 10 * k) {
-            Round(symbol: "backward.fill", name: "Previous", size: 38 * k, glyph: 17 * k) { fs.control(.back) }
-            Round(symbol: scene.track.playing ? "pause.fill" : "play.fill", name: scene.track.playing ? "Pause" : "Play", size: 48 * k, glyph: 24 * k) {
-                fs.control(.playPause)
-            }
-            Round(symbol: "forward.fill", name: "Next", size: 38 * k, glyph: 17 * k) { fs.control(.next) }
-        }
-    }
-}
-
-/// A round button: its glyph, with a fill under the pointer.
-private struct Round: View {
-    let symbol: String, name: String, size: CGFloat, glyph: CGFloat
-    var help: String?
-    var filled = false                                      // a quiet disc behind it always, as the lock screen's buttons
-    let action: () -> Void
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: symbol).font(.system(size: glyph, weight: .semibold)).frame(width: size, height: size).contentShape(Circle())
-        }
-        .buttonStyle(RoundStyle(filled: filled))
-        .accessibilityLabel(name)
-        .help(help ?? name)
-    }
-}
-
-private struct RoundStyle: ButtonStyle {
-    var filled = false
-    @State private var over = false
-    func makeBody(configuration c: Configuration) -> some View {
-        c.label
-            .background(Circle().fill(Color.white.opacity(c.isPressed ? 0.28 : over ? (filled ? 0.22 : 0.15) : filled ? 0.12 : 0)))
-            .scaleEffect(c.isPressed ? 0.92 : 1)
-            .animation(.easeOut(duration: 0.12), value: c.isPressed)
-            .onHover { over = $0 }
-    }
-}
-
-private extension View {
     /// One piece of glass, at its place on the screen (points from the top left), holding `self`.
     func glassPiece(_ fs: FullScreen, _ rect: CGRect, _ screen: CGSize, _ part: String) -> some View {
         frame(width: rect.width, height: rect.height)
@@ -700,61 +462,86 @@ private struct GlassBack: View {
     }
 }
 
-/// The lock screen's date and time (its type, a little smaller), above everything.
-private struct ClockFace: View {
-    @ObservedObject var fs: FullScreen
-    let k: CGFloat
-    private static func text(_ d: Date, _ template: String) -> String {
-        let f = DateFormatter()
-        f.setLocalizedDateFormatFromTemplate(template)
-        return f.string(from: d)
-    }
+/// Nothing playing: a quiet ember in the dark (Afterglow's own colours), and what to do.
+private struct Idle: View {
+    let k: CGFloat, size: CGSize
     var body: some View {
-        TimelineView(.everyMinute) { t in
-            let d = fs.fixedNow ?? t.date
-            VStack(spacing: -12 * k) {
-                Text(ClockFace.text(d, "EEEdMMM").replacingOccurrences(of: ",", with: "")).font(.system(size: 22 * k, weight: .semibold))
-                // "j" follows the 12/24-hour setting; like macOS, no AM/PM
-                Text(ClockFace.text(d, "jmm").replacingOccurrences(of: "[^0-9:.]", with: "", options: .regularExpression))
-                    .font(.system(size: 112 * k, weight: .bold).width(Font.Width(-0.11)))
+        ZStack {
+            Color.black                       // (its own black, so the grain below blends with the glow and not with nothing)
+            RadialGradient(colors: [Color(nsColor: Ember.srgb(0x5C120C)).opacity(0.75), Color(nsColor: Ember.srgb(0x5C120C)).opacity(0.25), .clear],
+                           center: UnitPoint(x: 0.5, y: 0.56), startRadius: 0, endRadius: size.height * 0.62)
+            RadialGradient(colors: [Color(nsColor: Ember.srgb(0xFF5B2E)).opacity(0.10), .clear], center: UnitPoint(x: 0.5, y: 0.62), startRadius: 0, endRadius: size.height * 0.3)
+            if let g = Grain.image {          // (a dark gradient this wide bands in 8 bits; a faint grain hides the steps)
+                Image(decorative: g, scale: 1).resizable(resizingMode: .tile).blendMode(.overlay).opacity(0.05)
             }
-            .foregroundStyle(.white.opacity(0.88))
-            .shadow(color: .black.opacity(0.35), radius: 14, y: 2)
-            // (a light sky needs a little dark behind the time, as the song's name has at the bottom)
-            .background(Ellipse().fill(RadialGradient(colors: [.black.opacity(0.22), .clear], center: .center, startRadius: 0, endRadius: 150 * k))
-                .frame(width: 420 * k, height: 260 * k).blur(radius: 20 * k))
-            .accessibilityElement(children: .combine)
+            VStack(spacing: 12 * k) {
+                Image(systemName: "music.note").font(.system(size: 44 * k, weight: .light)).opacity(0.55)
+                Text("Nothing playing").font(.system(size: 30 * k, weight: .semibold)).opacity(0.92)
+                Text("Play music in any app, and its cover and lyrics fill this screen.").font(.system(size: 15 * k)).opacity(0.62)
+            }
+        }
+        .compositingGroup()
+    }
+}
+
+private struct Thumb: View {
+    @ObservedObject var fs: FullScreen
+    let side: CGFloat, round: CGFloat, k: CGFloat
+    var body: some View {
+        Group {
+            if let p = fs.picture() { Image(nsImage: p).resizable().aspectRatio(contentMode: .fill) }
+            else { ZStack { Color.white.opacity(0.1); Image(systemName: "music.note").font(.system(size: side * 0.4, weight: .light)).opacity(0.5) } }
+        }
+        .frame(width: side, height: side)
+        .clipShape(RoundedRectangle(cornerRadius: round, style: .continuous))
+        .shadow(color: .black.opacity(0.4), radius: 8 * k, y: 2)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Previous, play or pause, next.
+private struct Playback: View {
+    @ObservedObject var fs: FullScreen
+    @ObservedObject var scene: Scene
+    let k: CGFloat
+    var body: some View {
+        HStack(spacing: 10 * k) {
+            Round(symbol: "backward.fill", name: "Previous", size: 38 * k, glyph: 17 * k) { fs.control(.back) }
+            Round(symbol: scene.track.playing ? "pause.fill" : "play.fill", name: scene.track.playing ? "Pause" : "Play", size: 48 * k, glyph: 24 * k) {
+                fs.control(.playPause)
+            }
+            Round(symbol: "forward.fill", name: "Next", size: 38 * k, glyph: 17 * k) { fs.control(.next) }
         }
     }
 }
 
-/// The Mac's volume, as the lock screen's player has it: drag to change it.
-private struct VolumeLine: View {
-    @ObservedObject var fs: FullScreen
-    let k: CGFloat
-    @State private var drag: Double?
+/// A round button: its glyph, with an ember glow under the pointer.
+private struct Round: View {
+    let symbol: String, name: String, size: CGFloat, glyph: CGFloat
+    var help: String?
+    var filled = false                                      // a quiet disc behind it always
+    let action: () -> Void
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1, paused: !fs.controlsShown || drag != nil)) { _ in     // (looks once a second while shown)
-            let v = drag ?? Double(fs.volume())
-            HStack(spacing: 8 * k) {
-                Image(systemName: "speaker.fill").font(.system(size: 12 * k)).opacity(0.75)
-                GeometryReader { g in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(Color.white.opacity(0.26)).frame(height: 4 * k)
-                        Capsule().fill(Color.white.opacity(0.92)).frame(width: max(4 * k, g.size.width * v), height: 4 * k)
-                    }
-                    .frame(width: g.size.width, height: g.size.height)
-                    .contentShape(Rectangle())
-                    .gesture(DragGesture(minimumDistance: 0)
-                        .onChanged { drag = min(1, max(0, $0.location.x / max(1, g.size.width))); fs.setVolume(Float(drag ?? 0)) }
-                        .onEnded { _ in drag = nil })
-                }
-                .frame(height: 18 * k)
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Volume")
-            .accessibilityValue("\(Int(v * 100))%")
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: glyph, weight: .semibold)).frame(width: size, height: size).contentShape(Circle())
         }
+        .buttonStyle(RoundStyle(filled: filled))
+        .accessibilityLabel(name)
+        .help(help ?? name)
+    }
+}
+
+private struct RoundStyle: ButtonStyle {
+    var filled = false
+    @State private var over = false
+    func makeBody(configuration c: Configuration) -> some View {
+        c.label
+            .background(Circle().fill(Color.white.opacity(filled ? 0.12 : 0)))
+            .background(Circle().fill(Ember.glow.opacity(c.isPressed ? 0.42 : over ? 0.26 : 0)))
+            .scaleEffect(c.isPressed ? 0.92 : 1)
+            .animation(.easeOut(duration: 0.24), value: over)
+            .animation(.easeOut(duration: 0.12), value: c.isPressed)
+            .onHover { over = $0 }
     }
 }
 
@@ -783,19 +570,13 @@ private struct ExitChip: View {
                 Text("esc").font(.system(size: 11 * k, weight: .medium)).opacity(0.55)
             }
             .padding(.horizontal, 16 * k).frame(height: 36 * k)
-            .background(Capsule().fill(Color.white.opacity(over ? 0.18 : 0.1)))
+            .background(Capsule().fill(Color.white.opacity(0.1)))
+            .background(Capsule().fill(Ember.glow.opacity(over ? 0.26 : 0)))
             .contentShape(Capsule())
+            .animation(.easeOut(duration: 0.24), value: over)
         }
         .buttonStyle(.plain)
         .onHover { over = $0 }
-    }
-}
-
-private struct ExitButton: View {
-    @ObservedObject var fs: FullScreen
-    let k: CGFloat
-    var body: some View {
-        Round(symbol: "arrow.down.right.and.arrow.up.left", name: "Exit Full Screen", size: 36 * k, glyph: 15 * k, help: "Exit Full Screen (Esc)") { fs.close() }
     }
 }
 
@@ -804,23 +585,19 @@ private struct StyleButton: View {
     @ObservedObject var fs: FullScreen
     @ObservedObject var settings = Settings.shared
     let k: CGFloat
-    var compact = false
-    var plain = false                                       // no chip of its own (it sits on glass)
-    var filled = false                                      // compact, on a quiet disc
     @State private var over = false
     var body: some View {
         Button { fs.styleMenu() } label: {
             HStack(spacing: 6 * k) {
                 Image(systemName: settings.lyrics ? "quote.bubble.fill" : "quote.bubble").font(.system(size: 14 * k, weight: .semibold))
-                if !compact {
-                    Text(settings.lyrics ? settings.lyricsStyle.rawValue : "Off").font(.system(size: 13 * k, weight: .medium))
-                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 9 * k, weight: .bold)).opacity(0.6)
-                }
+                Text(settings.lyrics ? settings.lyricsStyle.rawValue : "Off").font(.system(size: 13 * k, weight: .medium))
+                Image(systemName: "chevron.up.chevron.down").font(.system(size: 9 * k, weight: .bold)).opacity(0.6)
             }
-            .padding(.horizontal, compact ? 0 : 11 * k)
-            .frame(minWidth: 36 * k, minHeight: 36 * k)
-            .background(Capsule().fill(Color.white.opacity(over ? (filled ? 0.22 : 0.15) : plain || compact && !filled ? 0 : filled ? 0.12 : 0.1)))
+            .padding(.horizontal, 11 * k)
+            .frame(minHeight: 36 * k)
+            .background(Capsule().fill(Ember.glow.opacity(over ? 0.26 : 0)))
             .contentShape(Capsule())
+            .animation(.easeOut(duration: 0.24), value: over)
         }
         .buttonStyle(.plain)
         .onHover { over = $0 }
@@ -830,12 +607,11 @@ private struct StyleButton: View {
     }
 }
 
-/// How far into the song, and how long it is: the times beside the line, or under its ends (`stacked`). Dragging it
-/// seeks, when the helper can pass a seek on and the song's length is known.
+/// How far into the song (in Ember: core to glow), and how long it is. Dragging it seeks, when the helper can pass a seek
+/// on and the song's length is known.
 private struct ProgressLine: View {
     @ObservedObject var fs: FullScreen
     let track: Track, k: CGFloat
-    var stacked = false
     @State private var drag: Double?                       // 0-1, while it's dragged
     @State private var over = false
 
@@ -843,25 +619,12 @@ private struct ProgressLine: View {
         let length = Double(track.length), seekable = track.canSeek && length > 1
         TimelineView(.animation(minimumInterval: 0.5, paused: !fs.controlsShown || !track.playing || drag != nil)) { _ in
             let at = drag.map { $0 * length } ?? min(length > 0 ? length : .infinity, max(0, fs.shownPosition()))
-            Group {
-                if stacked {
-                    VStack(spacing: 6 * k) {
-                        if length > 0 { line(at, length, seekable) }
-                        HStack {
-                            Text(ProgressLine.time(at))
-                            Spacer(minLength: 8 * k)
-                            if length > 0 { Text(ProgressLine.time(length)) }
-                        }
-                    }
-                } else {
-                    HStack(spacing: 12 * k) {
-                        Text(ProgressLine.time(at)).frame(minWidth: 40 * k, alignment: .trailing)
-                        if length > 0 {
-                            line(at, length, seekable)
-                            Text(ProgressLine.time(length)).frame(minWidth: 40 * k, alignment: .leading)
-                        } else { Spacer(minLength: 0) }
-                    }
-                }
+            HStack(spacing: 12 * k) {
+                Text(ProgressLine.time(at)).frame(minWidth: 40 * k, alignment: .trailing)
+                if length > 0 {
+                    line(at, length, seekable)
+                    Text(ProgressLine.time(length)).frame(minWidth: 40 * k, alignment: .leading)
+                } else { Spacer(minLength: 0) }
             }
             .font(.system(size: 12 * k, weight: .medium).monospacedDigit())
             .foregroundStyle(.white.opacity(0.78))
@@ -873,11 +636,13 @@ private struct ProgressLine: View {
 
     private func line(_ at: Double, _ length: Double, _ seekable: Bool) -> some View {
         GeometryReader { g in
-            let f = min(1, max(0, at / length)), thick = (over || drag != nil) && seekable ? 6 * k : 4 * k
+            let f = min(1, max(0, at / length)), live = (over || drag != nil) && seekable, thick = live ? 6 * k : 4 * k
             ZStack(alignment: .leading) {
-                Capsule().fill(Color.white.opacity(0.26)).frame(height: thick)
-                Capsule().fill(Color.white.opacity(0.92)).frame(width: max(thick, g.size.width * f), height: thick)
-                if seekable, over || drag != nil {
+                Capsule().fill(Color.white.opacity(0.24)).frame(height: thick)
+                Capsule().fill(LinearGradient(colors: [Color(nsColor: Ember.srgb(0xC8321A)), Color(nsColor: Ember.srgb(0xFF5B2E))], startPoint: .leading, endPoint: .trailing))
+                    .frame(width: max(thick, g.size.width * f), height: thick)
+                    .shadow(color: Color(nsColor: Ember.srgb(0xFF5B2E)).opacity(0.6), radius: 5 * k)
+                if live {
                     Circle().fill(.white).frame(width: 13 * k, height: 13 * k).shadow(color: .black.opacity(0.3), radius: 3).offset(x: g.size.width * f - 6.5 * k)
                 }
             }
@@ -889,7 +654,7 @@ private struct ProgressLine: View {
                     fs.control(.seek(min(1, max(0, v.location.x / max(1, g.size.width))) * length))
                     drag = nil
                 }, including: seekable ? .all : .none)
-            .animation(.easeOut(duration: 0.12), value: thick)
+            .animation(.easeOut(duration: 0.24), value: thick)
         }
         .frame(height: 18 * k)
         .onHover { over = $0 }
@@ -899,25 +664,5 @@ private struct ProgressLine: View {
         guard s.isFinite else { return "--:--" }
         let t = Int(max(0, s).rounded(.down))
         return t >= 3600 ? String(format: "%d:%02d:%02d", t / 3600, t / 60 % 60, t % 60) : String(format: "%d:%02d", t / 60, t % 60)
-    }
-}
-
-/// Cinematic's floating controls: playback, where the song is, the lyrics' style, and the way out.
-private struct Pill: View {
-    @ObservedObject var fs: FullScreen
-    @ObservedObject var scene: Scene
-    let k: CGFloat
-    static func width(_ k: CGFloat) -> CGFloat { 640 * k }
-    var body: some View {
-        HStack(spacing: 14 * k) {
-            Playback(fs: fs, scene: scene, k: k)
-            ProgressLine(fs: fs, track: scene.track, k: k).frame(maxWidth: .infinity)
-            StyleButton(fs: fs, k: k)
-            ExitButton(fs: fs, k: k)
-        }
-        .padding(.leading, 12 * k).padding(.trailing, 14 * k)
-        .frame(width: Pill.width(k), height: 68 * k)
-        .background(Capsule().fill(Color.black.opacity(0.42)).overlay(Capsule().strokeBorder(Color.white.opacity(0.12), lineWidth: 1)))
-        .shadow(color: .black.opacity(0.3), radius: 24 * k, y: 8 * k)
     }
 }

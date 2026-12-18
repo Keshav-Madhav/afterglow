@@ -7,7 +7,7 @@
   "homepage": "https://github.com/Keshav-Madhav/afterglow",
   "size": 560000,
   "license": "GPL-3.0",
-  "tint": ["#ff2a3a", "#1a0608"],
+  "tint": ["#c8321a", "#0e0908"],
   "preview": "Preview.jpg",
   "features": [
     { "title": "Cover", "text": "The cover of what’s playing fills your desktop and lock screen, and drifts slowly." },
@@ -52,14 +52,12 @@
       { "key": "reactivity", "type": "slider", "label": "Beat strength", "help": "How much the light swells on the beat.", "min": 0, "max": 1, "step": 0.01, "default": 0.6,
         "format": { "times": 100, "unit": "%" }, "dependsOn": { "key": "motion", "is": "Music" } },
       { "key": "ownColors", "type": "choice", "label": "Colours", "help": "The cover’s own colours, or two of yours.", "options": [{ "value": false, "label": "From cover" }, { "value": true, "label": "My own" }], "default": false, "dependsOn": { "key": "motion", "not": "Off" } },
-      { "key": "colorA", "type": "color", "label": "First colour", "default": "#b63cff", "dependsOn": ["ownColors", { "key": "motion", "not": "Off" }] },
-      { "key": "colorB", "type": "color", "label": "Second colour", "default": "#2439ff", "dependsOn": ["ownColors", { "key": "motion", "not": "Off" }] },
+      { "key": "colorA", "type": "color", "label": "First colour", "default": "#ff5b2e", "dependsOn": ["ownColors", { "key": "motion", "not": "Off" }] },
+      { "key": "colorB", "type": "color", "label": "Second colour", "default": "#f2944a", "dependsOn": ["ownColors", { "key": "motion", "not": "Off" }] },
       { "key": "aboveWindows", "type": "toggle", "label": "Above windows", "help": "The light runs round the screen edge over your windows. Off: behind them, on the desktop.", "default": false, "dependsOn": { "key": "motion", "not": "Off" } }
     ] },
     { "title": "More", "items": [
       { "key": "keepAwake", "type": "toggle", "label": "Keep screen awake while playing", "help": "Your display doesn’t dim or sleep while music plays.", "default": false },
-      { "key": "fullscreenLayout", "type": "choice", "label": "Full screen layout", "help": "How Full Screen shows the song: Cinematic (controls floating below), Glass (glass controls along the bottom), Clock (the lock screen’s look), Split (the cover beside the lyrics) or Minimal (only the lyrics).",
-        "options": ["Cinematic", "Glass", "Clock", "Split", "Minimal"], "default": "Cinematic" },
       { "key": "autoUpdate", "type": "toggle", "label": "Check for updates automatically", "help": "Looks for a new version on GitHub at launch and every 6 hours, and installs it while you’re away. Off: only when you ask.", "default": true }
     ] },
     { "title": "Displays", "items": [

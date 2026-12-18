@@ -66,6 +66,7 @@ struct LockPlayer: View {
         }
         .foregroundStyle(.white)
         .environment(\.colorScheme, .dark)
+        .tint(Ember.core)                                   // (its volume slider in Ember, not the system's accent)
         .shadow(color: .black.opacity(0.45), radius: 10, y: 1)
         .padding(24)
         .frame(width: LockScreen.playerSize.width, height: LockScreen.playerSize.height, alignment: .bottomLeading)
