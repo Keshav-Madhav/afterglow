@@ -15,7 +15,7 @@ You'll get a reply within a week.
 
 ## Known limits
 
-- **Ad-hoc signing.** `build.sh` signs the app ad-hoc with a fixed requirement (`identifier "local.afterglow"`), so
+- **Ad-hoc signing.** `build.sh` signs the app ad-hoc with a fixed requirement (`identifier "app.afterglow"`), so
   macOS keeps the sound permission across rebuilds. Another program on the same Mac could claim that identifier and
   inherit the permission. Sign with a certificate of your own to close that: `SIGN_ID="My Certificate" ./build.sh`.
 - **Private frameworks.** Since macOS 15.4 only Apple-signed programs may ask what's playing, so Afterglow starts

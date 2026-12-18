@@ -23,8 +23,11 @@ import SwiftUI
 /// `Afterglow --check sound <seconds>` listens to this Mac's sound and prints what it hears.
 /// `Afterglow --check lettering <seconds> <out.png>` draws a made-up song's lyrics at that moment to a file, in the style
 /// and lettering of `-lyricsStyle`, `-lyricsSize`, `-lyricsWeight` and `-lyricsMotion` (nothing is saved).
+/// `Afterglow --check move` moves made-up settings between two scratch domains as 1.1 moves them from local.afterglow.
+/// The offline checks keep their settings in a scratch domain (`app.afterglow.check`), never in yours.
 enum Check {
     static func run(_ args: [String]) -> Int32 {
+        if let d = Settings.scratch { UserDefaults.standard.removePersistentDomain(forName: d) }   // each check starts from the defaults
         do {
             switch args.dropFirst().first {
             case "render": try render(Array(args.dropFirst(2)))
@@ -44,7 +47,8 @@ enum Check {
             case "beats": beats()
             case "sound": sound(Double(args.last ?? "") ?? 6)
             case "lettering": lettering(Array(args.dropFirst(2)))
-            default: print("render | film | panel | buttons | settings | beats | song | notch | align | clicks | words | position | songs | lock | cover | sound | lettering"); return 2
+            case "move": return move()
+            default: print("render | film | panel | buttons | settings | beats | song | notch | align | clicks | words | position | songs | lock | cover | sound | lettering | move"); return 2
             }
             return 0
         } catch { print("failed: \(error)"); return 1 }
@@ -496,5 +500,33 @@ enum Check {
         print("state \(a.state), peak level \(peak), beats \(beats)")
         a.stop()
         Thread.sleep(forTimeInterval: 0.3)
+    }
+
+    /// 1.1's move from local.afterglow, between two scratch domains that are deleted again.
+    private static func move() -> Int32 {
+        let old = "app.afterglow.check-old", new = "app.afterglow.check-new", d = UserDefaults.standard, keys = Array(Settings.defaults.keys)
+        func clear() { d.removePersistentDomain(forName: old); d.removePersistentDomain(forName: new) }
+        clear()
+        defer { clear() }
+        var fails = 0
+        func say(_ ok: Bool, _ what: String) { print(ok ? "PASS " : "FAIL ", what); if !ok { fails += 1 } }
+        d.setPersistentDomain(["glow": 0.3, "lyricsStyle": "Path", "hiddenDisplays": ["X"], "NSStatusItem Preferred Position Item-0": 900.0], forName: old)
+        d.setPersistentDomain(["NSStatusItem Visible Item-0": false], forName: new)       // only a key macOS writes itself
+        let n = SettingsMove.run(from: old, to: new, keys: keys)
+        let got = UserDefaults(suiteName: new)!
+        say(n == 3 && got.double(forKey: "glow") == 0.3 && got.string(forKey: "lyricsStyle") == "Path" && got.stringArray(forKey: "hiddenDisplays") == ["X"],
+            "the old settings move over (\(n) values)")
+        say(got.object(forKey: "NSStatusItem Preferred Position Item-0") == nil && got.object(forKey: "NSStatusItem Visible Item-0") as? Bool == false,
+            "macOS's own keys neither move nor block the move")
+        say(UserDefaults(suiteName: old)!.double(forKey: "glow") == 0.3, "the old domain is left as it was")
+        d.setPersistentDomain(["glow": 0.9], forName: old)
+        say(SettingsMove.run(from: old, to: new, keys: keys) == 0 && got.double(forKey: "glow") == 0.3, "only once")
+        clear()
+        d.setPersistentDomain(["glow": 0.3], forName: old)
+        d.setPersistentDomain(["glow": 0.7], forName: new)
+        say(SettingsMove.run(from: old, to: new, keys: keys) == 0 && UserDefaults(suiteName: new)!.double(forKey: "glow") == 0.7, "never over settings already there")
+        clear()
+        say(SettingsMove.run(from: old, to: new, keys: keys) == 0 && (UserDefaults.standard.persistentDomain(forName: new) ?? [:]).isEmpty, "nothing to move: nothing written")
+        return fails == 0 ? 0 : 1
     }
 }

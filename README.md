@@ -78,7 +78,7 @@ show isn't drawn again (a Still picture while lyrics are sung over it).
     lines; the words inside a line are estimated: spread over most of it, with the last word held. *Word speed* in the menu changes that. It often has a song many times over, some timed to another
     recording, so the timing most versions agree on is used.
 - **Apple's upscaler model**, which macOS downloads once. It redraws covers that have no large original, on this Mac
-  (macOS keeps its compiled copy in `~/Library/Caches/local.afterglow`).
+  (macOS keeps its compiled copy in `~/Library/Caches/app.afterglow`).
 
 ## Parts
 
@@ -122,5 +122,7 @@ Testing and the rules a change has to keep are in [CONTRIBUTING.md](CONTRIBUTING
 
 ## Remove
 
-Quit it from its panel, delete `~/Applications/Afterglow.app` and `~/Library/Caches/local.afterglow`, and run
-`defaults delete local.afterglow`. If you turned on Open at login, turn it off in the panel first.
+Quit it from its panel, delete `~/Applications/Afterglow.app` and `~/Library/Caches/app.afterglow`, and run
+`defaults delete app.afterglow`. If you turned on Open at login, turn it off in the panel first. (Before 1.1 Afterglow
+was `local.afterglow`: its first launch as 1.1 copies those settings over and leaves the old ones, which
+`defaults delete local.afterglow` and `~/Library/Caches/local.afterglow` remove.)

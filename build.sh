@@ -1,10 +1,11 @@
 #!/bin/bash
 # Builds build/Afterglow.app. `./build.sh install` also copies it to ~/Applications and starts it.
 # Ad-hoc signed, but with a fixed requirement, so macOS keeps the sound permission across rebuilds.
-# The catch: another program on this Mac could call itself local.afterglow and inherit that permission.
+# The catch: another program on this Mac could call itself app.afterglow and inherit that permission.
 # SIGN_ID="My Certificate" ./build.sh closes that gap by signing with a certificate of yours.
 set -euo pipefail
 cd "$(dirname "$0")"
+VERSION=$(tr -d ' \n' < VERSION)          # the one place the version lives (tools/release.sh bumps it)
 APP=build/Afterglow.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks"
@@ -12,13 +13,16 @@ clang -fobjc-arc -O2 -Wall -dynamiclib -arch arm64 -arch arm64e -fvisibility=hid
   -framework Foundation -framework CoreFoundation Helper/nowplaying.m -o "$APP/Contents/Frameworks/libnowplaying.dylib"
 swiftc -O -swift-version 5 -target arm64-apple-macos15.0 Sources/*.swift -o "$APP/Contents/MacOS/Afterglow"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Add :CFBundleShortVersionString string $VERSION" \
+  -c "Add :CFBundleVersion string $(git rev-list --count HEAD 2>/dev/null || echo 1)" "$APP/Contents/Info.plist"
 cp Resources/Shaders.metal "$APP/Contents/Resources/"
 codesign --force --sign "${SIGN_ID:--}" "$APP/Contents/Frameworks/libnowplaying.dylib"
 if [ -n "${SIGN_ID:-}" ]; then codesign --force --sign "$SIGN_ID" "$APP"
-else codesign --force --sign - -r='designated => identifier "local.afterglow"' "$APP"; fi
-echo "Built $APP"
+else codesign --force --sign - -r='designated => identifier "app.afterglow"' "$APP"; fi
+echo "Built $APP ($VERSION)"
 if [ "${1:-}" = install ]; then
-  osascript -e 'quit app id "local.afterglow"' >/dev/null 2>&1 || true
+  # (local.afterglow: Afterglow before 1.1)
+  for id in app.afterglow local.afterglow; do osascript -e "quit app id \"$id\"" >/dev/null 2>&1 || true; done
   sleep 1
   mkdir -p ~/Applications
   rm -rf ~/Applications/Afterglow.app

@@ -35,7 +35,23 @@ enum LyricsMotion: String, CaseIterable, Identifiable {
 
 final class Settings: ObservableObject {
     static let shared = Settings()
-    private let store = UserDefaults.standard
+    private let store = Settings.scratch.flatMap { UserDefaults(suiteName: $0) } ?? .standard
+
+    /// Where a test keeps its settings instead of yours: a test copy (`-addonID` other than afterglow) and the offline
+    /// checks have a domain of their own, so no test can change the real ones. nil: the app's own.
+    static let scratch: String? = {
+        let id = UserDefaults.standard.string(forKey: "addonID") ?? "afterglow"
+        if id != "afterglow" { return "app.afterglow.test-" + id }
+        let a = CommandLine.arguments
+        return a.contains("--check") && !a.contains("settings") ? "app.afterglow.check" : nil
+    }()
+
+    static let defaults: [String: Any] = [
+        "enabled": true, "showCover": true, "onlineCovers": true, "lyrics": true, "lyricsLead": 0.0, "lyricsSpeed": 0.0, "lyricsStyle": LyricsStyle.words.rawValue,
+        "lyricsSize": 1.0, "lyricsWeight": LyricsWeight.bold.rawValue, "lyricsMotion": LyricsMotion.lively.rawValue, "showTitle": true, "keepCover": false, "aboveWindows": false, "lockScreen": true, "keepAwake": false,
+        "motion": Motion.music.rawValue, "thickness": 26.0, "glow": 0.6, "reactivity": 0.6, "travel": 0.5, "brightness": 0.85,
+        "ownColors": false, "colorA": [0.66, 0.27, 1.0], "colorB": [0.16, 0.22, 1.0], "hiddenDisplays": [String](),
+    ]
 
     @Published var enabled: Bool { didSet { store.set(enabled, forKey: "enabled") } }
     @Published var showCover: Bool { didSet { store.set(showCover, forKey: "showCover") } }
@@ -67,12 +83,10 @@ final class Settings: ObservableObject {
     @Published var hiddenDisplays: Set<String> { didSet { store.set(Array(hiddenDisplays), forKey: "hiddenDisplays") } }
 
     private init() {
-        store.register(defaults: [
-            "enabled": true, "showCover": true, "onlineCovers": true, "lyrics": true, "lyricsLead": 0.0, "lyricsSpeed": 0.0, "lyricsStyle": LyricsStyle.words.rawValue,
-            "lyricsSize": 1.0, "lyricsWeight": LyricsWeight.bold.rawValue, "lyricsMotion": LyricsMotion.lively.rawValue, "showTitle": true, "keepCover": false, "aboveWindows": false, "lockScreen": true, "keepAwake": false,
-            "motion": Motion.music.rawValue, "thickness": 26.0, "glow": 0.6, "reactivity": 0.6, "travel": 0.5, "brightness": 0.85,
-            "ownColors": false, "colorA": [0.66, 0.27, 1.0], "colorB": [0.16, 0.22, 1.0],
-        ])
+        if Settings.scratch == nil, Bundle.main.bundleIdentifier == "app.afterglow" {
+            SettingsMove.run(from: "local.afterglow", to: "app.afterglow", keys: Array(Settings.defaults.keys))
+        }
+        store.register(defaults: Settings.defaults)
         enabled = store.bool(forKey: "enabled")
         showCover = store.bool(forKey: "showCover")
         onlineCovers = store.bool(forKey: "onlineCovers")
@@ -113,5 +127,27 @@ final class Settings: ObservableObject {
     private static func color(_ a: [Any]?) -> Color {
         let v = (a as? [Double]) ?? [1, 1, 1]
         return v.count == 3 ? Color(.displayP3, red: v[0], green: v[1], blue: v[2]) : .white
+    }
+}
+
+/// Afterglow was `local.afterglow` before 1.1. The first time it runs as `app.afterglow` its settings move over, once:
+/// only while the new domain holds none of Afterglow's own keys (keys macOS writes itself, like a status item's place,
+/// don't count), and the old domain is left as it was. Returns how many values moved.
+enum SettingsMove {
+    static let marker = "movedFrom"
+
+    @discardableResult
+    static func run(from old: String, to new: String, keys: [String]) -> Int {
+        let user = kCFPreferencesCurrentUser, host = kCFPreferencesAnyHost
+        let there = (CFPreferencesCopyKeyList(new as CFString, user, host) as? [String]) ?? []
+        guard !there.contains(where: { $0 == marker || keys.contains($0) }) else { return 0 }
+        let names = (CFPreferencesCopyKeyList(old as CFString, user, host) as? [String] ?? []).filter { !$0.hasPrefix("NS") }
+        guard !names.isEmpty, let values = CFPreferencesCopyMultiple(names as CFArray, old as CFString, user, host) as? [String: Any],
+              !values.isEmpty else { return 0 }
+        var moving = values
+        moving[marker] = old
+        CFPreferencesSetMultiple(moving as CFDictionary, nil, new as CFString, user, host)
+        CFPreferencesSynchronize(new as CFString, user, host)
+        return values.count
     }
 }
