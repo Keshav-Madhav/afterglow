@@ -19,7 +19,16 @@ final class LyricsState: ObservableObject {
     @Published private(set) var showing = false
     @Published var accent = Color.white
     @Published var second = Color.white
-    @Published var seen = true                              // false while nobody can see it
+    @Published private(set) var seen = true                 // false while no screen shows them (see `shown(by:_:)`)
+    private var seers: [ObjectIdentifier: Bool] = [:]
+    /// Each screen's desktop, and the lock screen, says whether it shows the lyrics (nil: it is gone). They move while any
+    /// one does: a screen whose desktop is covered must not stop them on the others.
+    var seenBy: String { "\(seers.values.filter { $0 }.count)/\(seers.count)" }       // (for the trace)
+    func shown(by who: AnyObject, _ on: Bool?) {
+        seers[ObjectIdentifier(who)] = on
+        let any = seers.isEmpty || seers.values.contains(true)
+        if seen != any { seen = any }
+    }
     @Published var song = ""
     var clock: () -> Double = { -1 }                        // where the song is, for the styles that draw every frame
 
@@ -48,7 +57,7 @@ struct LyricsView: View {
         ZStack {
             if let l = state.lyrics, state.showing {
                 let style = settings.lyricsStyle.chosen(for: state.song)
-                if style == .words { WordsCard(card: l.cards[safe: state.card], word: state.word, accent: state.accent, size: size).id(state.card).transition(.card) }
+                if style == .words { WordsCard(card: l.cards[safe: state.card], word: state.word, accent: state.accent, size: size).id(state.card).transition(.card(Lettering.motion)) }
                 else if style != .lines { LyricsScene(state: state, style: style, size: size).transition(.opacity) }
                 else { Lines(lines: l.lines, line: state.line, word: state.lineWord, size: size).transition(.opacity) }
             }
@@ -65,20 +74,21 @@ private struct WordsCard: View {
     var body: some View {
         if let card {
             let longest = card.rows.map { r in r.map { card.words[$0].text.count }.reduce(0, +) + r.count - 1 }.max() ?? 1
-            let font = min(size.height * 0.135, size.width * 0.80 / (CGFloat(max(longest, 5)) * 0.56))
+            let s = Lettering.size, m = Lettering.motion
+            let font = min(size.height * 0.135 * s, size.width * min(0.92, 0.80 * s) / (CGFloat(max(longest, 5)) * 0.56))
             VStack(spacing: font * -0.06) {
                 ForEach(Array(card.rows.enumerated()), id: \.offset) { _, row in
                     HStack(spacing: font * 0.24) {
                         ForEach(Array(row), id: \.self) { i in
                             let here = i == word, sung = i < word
                             Text(card.words[i].text)
-                                .font(.system(size: font, weight: .heavy))
+                                .font(.system(size: font, weight: Lettering.weight(.heavy)))
                                 .tracking(-font * 0.03)
                                 .foregroundStyle(here ? accent : .white)
                                 .opacity(here ? 1 : sung ? 0.94 : 0)
-                                .scaleEffect(here || sung ? 1 : 0.82, anchor: .bottom)
-                                .offset(y: here || sung ? 0 : font * 0.34)
-                                .blur(radius: here || sung ? 0 : 7)
+                                .scaleEffect(here || sung ? 1 : 1 - 0.18 * m, anchor: .bottom)
+                                .offset(y: here || sung ? 0 : font * 0.34 * m)
+                                .blur(radius: here || sung ? 0 : 7 * m)
                                 .animation(.spring(response: 0.34, dampingFraction: 0.72), value: word)
                         }
                     }
@@ -94,15 +104,15 @@ private struct WordsCard: View {
 private struct Lines: View {
     let lines: [LyricLine], line: Int, word: Int, size: CGSize
     var body: some View {
-        let font = size.height * 0.060
+        let font = size.height * 0.060 * Lettering.size, m = Lettering.motion
         VStack(spacing: font * 0.55) {
             ForEach(max(0, line - 1)..<min(lines.count, max(0, line) + 3), id: \.self) { i in
-                text(i).font(.system(size: font, weight: .bold)).tracking(-font * 0.015).multilineTextAlignment(.center)
+                text(i).font(.system(size: font, weight: Lettering.weight(.bold))).tracking(-font * 0.015).multilineTextAlignment(.center)
                     .frame(maxWidth: size.width * 0.68)
                     .opacity(i == line ? 1 : i < line ? 0.22 : i == line + 1 ? 0.42 : 0.2)
-                    .blur(radius: i == line ? 0 : i == line + 1 ? 0.6 : 1.6)
-                    .scaleEffect(i == line ? 1 : 0.86)
-                    .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: font)), removal: .opacity.combined(with: .offset(y: -font))))
+                    .blur(radius: (i == line ? 0 : i == line + 1 ? 0.6 : 1.6) * m)
+                    .scaleEffect(i == line ? 1 : 1 - 0.14 * m)
+                    .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: font * m)), removal: .opacity.combined(with: .offset(y: -font * m))))
             }
         }
         .shadow(color: .black.opacity(0.45), radius: 14, y: 2)
@@ -121,8 +131,24 @@ private struct CardMove: ViewModifier {
     func body(content: Content) -> some View { content.offset(y: y).blur(radius: blur).opacity(opacity) }
 }
 private extension AnyTransition {
-    static var card: AnyTransition {
-        .asymmetric(insertion: .identity, removal: .modifier(active: CardMove(y: -70, blur: 14, opacity: 0), identity: CardMove(y: 0, blur: 0, opacity: 1)))
+    static func card(_ m: Double) -> AnyTransition {
+        .asymmetric(insertion: .identity, removal: .modifier(active: CardMove(y: -70 * m, blur: 14 * m, opacity: 0), identity: CardMove(y: 0, blur: 0, opacity: 1)))
     }
 }
 private extension Array { subscript(safe i: Int) -> Element? { indices.contains(i) ? self[i] : nil } }
+
+/// The reader's own choices for lyrics (size, weight, motion), which every style applies the same way.
+enum Lettering {
+    static var size: CGFloat { CGFloat(Settings.shared.lyricsSize) }
+    /// 1 as designed, 0.4 calm, 0 still: how much of a word's landing, slam or sway is shown.
+    static var motion: Double { switch Settings.shared.lyricsMotion { case .lively: 1; case .calm: 0.4; case .still: 0 } }
+    /// A value that runs from 0 to 1 as a word arrives (a pop, a slide), with only `motion` of its travel left.
+    static func settle(_ k: Double) -> Double { 1 - motion * (1 - k) }
+
+    private static var steps: Int { switch Settings.shared.lyricsWeight { case .bold: 0; case .regular: 2; case .light: 4 } }
+    private static let ladder: [Font.Weight] = [.ultraLight, .thin, .light, .regular, .medium, .semibold, .bold, .heavy, .black]
+    private static let nsLadder: [NSFont.Weight] = [.ultraLight, .thin, .light, .regular, .medium, .semibold, .bold, .heavy, .black]
+    static func weight(_ w: Font.Weight) -> Font.Weight { ladder[max(1, (ladder.firstIndex(of: w) ?? 6) - steps)] }
+    static func weight(_ w: NSFont.Weight) -> NSFont.Weight { nsLadder[max(1, (nsLadder.firstIndex(of: w) ?? 6) - steps)] }
+    static func nsWeight(_ w: Font.Weight) -> NSFont.Weight { nsLadder[max(1, (ladder.firstIndex(of: w) ?? 6) - steps)] }
+}

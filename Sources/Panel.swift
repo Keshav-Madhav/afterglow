@@ -75,6 +75,25 @@ struct Panel: View {
                         .help("How quickly the words of a line follow each other. The start of each line stays where it is.")
                     tune("Lyrics timing", $settings.lyricsLead, abs(settings.lyricsLead) < 0.03 ? "normal" : String(format: "%.1f s %@", abs(settings.lyricsLead), settings.lyricsLead > 0 ? "earlier" : "later"))
                         .help("Moves all lyrics earlier or later.")
+                    HStack {
+                        Text("Text size").frame(width: 104, alignment: .leading)
+                        Slider(value: $settings.lyricsSize, in: 0.6...1.5) { Text("Text size") }.labelsHidden()
+                        Text(abs(settings.lyricsSize - 1) < 0.03 ? "normal" : "\(Int((settings.lyricsSize * 100).rounded())) %")
+                            .font(.system(size: 10)).foregroundStyle(.secondary).frame(width: 58, alignment: .trailing)
+                    }
+                    .help("Makes the lyrics larger or smaller in every style.")
+                    HStack {
+                        Text("Lettering").frame(width: 104, alignment: .leading)
+                        Picker("Lettering", selection: $settings.lyricsWeight) { ForEach(LyricsWeight.allCases) { Text($0.rawValue).tag($0) } }
+                            .pickerStyle(.segmented).labelsHidden()
+                    }
+                    .help("How heavy the words are. Bold is each style as designed.")
+                    HStack {
+                        Text("Word motion").frame(width: 104, alignment: .leading)
+                        Picker("Word motion", selection: $settings.lyricsMotion) { ForEach(LyricsMotion.allCases) { Text($0.rawValue).tag($0) } }
+                            .pickerStyle(.segmented).labelsHidden()
+                    }
+                    .help("How much the words move as they arrive. Lively is each style as designed; Still lets them simply fade in.")
                 }
                 toggle("Song name", $settings.showTitle).disabled(!settings.showCover)
                 toggle("Keep cover when music stops", $settings.keepCover).disabled(!settings.showCover)

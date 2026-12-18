@@ -51,7 +51,8 @@ private func chance(_ a: Int, _ b: Int = 0) -> Double {
     return Double(h & 0xFFFFF) / Double(0xFFFFF)
 }
 private var widths: [String: CGFloat] = [:]
-private func textWidth(_ s: String, _ size: CGFloat, _ weight: NSFont.Weight = .heavy) -> CGFloat {
+private func textWidth(_ s: String, _ size: CGFloat, _ designed: NSFont.Weight = .heavy) -> CGFloat {
+    let weight = Lettering.weight(designed)
     let key = "\(weight.rawValue) \(s)"                      // measured once, at 100 points
     if let w = widths[key] { return w * size / 100 }
     if widths.count > 4000 { widths = [:] }
@@ -65,10 +66,10 @@ private enum WordPictures {
     struct Picture { let image: Image, size: CGSize }              // the picture has room around it for the shadow; `size` is the word alone
     private static var made: [String: Picture] = [:]
     static func get(_ s: String, size f: CGFloat, color: Color, weight: Font.Weight, design: Font.Design, shadow: Bool) -> Picture? {
-        let c = color.resolve(in: EnvironmentValues()), key = "\(s)|\(Int(f * 4))|\(c.description)|\(weight)|\(design)|\(shadow)"
+        let w = Lettering.nsWeight(weight)
+        let c = color.resolve(in: EnvironmentValues()), key = "\(s)|\(Int(f * 4))|\(c.description)|\(w.rawValue)|\(design)|\(shadow)"
         if let p = made[key] { return p }
         if made.count > 400 { made = [:] }
-        let w: NSFont.Weight = weight == .heavy ? .heavy : weight == .black ? .black : weight == .medium ? .medium : weight == .semibold ? .semibold : .bold
         let font = design == .monospaced ? NSFont.monospacedSystemFont(ofSize: f, weight: w) : NSFont.systemFont(ofSize: f, weight: w)
         let text = NSAttributedString(string: s, attributes: [.font: font, .kern: -f * 0.02, .foregroundColor: NSColor(displayP3Red: CGFloat(c.red), green: CGFloat(c.green), blue: CGFloat(c.blue), alpha: CGFloat(c.opacity))])
         let box = text.size(), room = shadow ? f * 0.30 : 2, scale: CGFloat = 2
@@ -90,14 +91,15 @@ private enum WordPictures {
 /// One path through the whole song: a point for every word, and where each label goes.
 final class PathMap {
     struct Node { var at: CGPoint, line: Int, word: Int, above: Bool }
-    private var nodes: [Node] = [], made: (String, [Int], CGSize)?
+    private var nodes: [Node] = [], made: (String, [Int], CGSize, String)?
     var furthest = (t: -1e9, u: -1e9)                       // the tip never runs backwards when a word is later than expected
     func layout(_ l: Lyrics, _ song: String, _ size: CGSize) -> [Node] {
         let counts = l.lines.map(\.words.count)                 // the layout holds word places, so any other version of the words makes a new one
-        if let m = made, m.0 == song, m.1 == counts, m.2 == size { return nodes }
-        made = (song, counts, size)
+        let lettering = "\(Lettering.size) \(Settings.shared.lyricsWeight.rawValue)"     // word widths change with these
+        if let m = made, m.0 == song, m.1 == counts, m.2 == size, m.3 == lettering { return nodes }
+        made = (song, counts, size, lettering)
         nodes = []
-        let font = size.height * 0.076
+        let font = size.height * 0.076 * Lettering.size
         var x: CGFloat = 0, right: [CGFloat] = [-1e9, -1e9]            // how far the labels above and below reach
         for (n, line) in l.lines.enumerated() {
             for (i, w) in line.words.enumerated() {
@@ -115,6 +117,9 @@ final class PathMap {
 
 private struct Painter {
     let t: Double, size: CGSize, accent: Color, second: Color
+    private var ts: CGFloat { Lettering.size }
+    private var m: Double { Lettering.motion }
+    private func settle(_ k: Double) -> Double { Lettering.settle(k) }
     var middle: CGPoint { CGPoint(x: size.width / 2, y: size.height * 0.53) }
 
     func label(_ g: GraphicsContext, _ s: String, at p: CGPoint, size f: CGFloat, color: Color = .white, opacity: Double = 1, scale: Double = 1,
@@ -170,7 +175,7 @@ private struct Painter {
         for k in -6...6 { let p = point(n, max(k >= 0 ? u : -1e9, tip(n, l, t + Double(k) * 0.12))); eye.x += p.x / 13; eye.y += p.y / 13 }
         var g = g
         g.translateBy(x: middle.x + size.width * 0.06 - eye.x, y: middle.y - eye.y * 0.55)
-        let seen = size.width * 0.62, first = max(-1, Int(u) - 9), font = size.height * 0.076
+        let seen = size.width * 0.62, first = max(-1, Int(u) - 9), font = size.height * 0.076 * ts
 
         for i in first...max(first, Int(u.rounded(.down))) {
             let end = min(Double(i) + 1, u)
@@ -193,8 +198,8 @@ private struct Painter {
             guard age > -0.02 else { continue }
             let far = Double((head.x - w.at.x) / seen), fade = 1 - smooth((far - 0.30) * 1.45), here = age < max(0.25, sung.end - sung.start)
             guard fade > 0.02 else { continue }
-            let pop = land(age / 0.36), ring = smooth(age / 0.9)
-            if age < 0.9 { g.stroke(Path(ellipseIn: CGRect(x: w.at.x, y: w.at.y, width: 0, height: 0).insetBy(dx: -10 - 34 * ring, dy: -10 - 34 * ring)), with: .color(accent.opacity(0.7 * (1 - ring))), lineWidth: 2.5 * (1 - ring)) }
+            let pop = settle(land(age / 0.36)), ring = smooth(age / 0.9)
+            if age < 0.9, m > 0 { g.stroke(Path(ellipseIn: CGRect(x: w.at.x, y: w.at.y, width: 0, height: 0).insetBy(dx: -10 - 34 * ring, dy: -10 - 34 * ring)), with: .color(accent.opacity(0.7 * m * (1 - ring))), lineWidth: 2.5 * (1 - ring)) }
             dot(g, w.at, 8 * pop, .white.opacity(fade))
             dot(g, w.at, 4.5 * pop, (here ? accent : second).opacity(fade))
             label(g, sung.text, at: CGPoint(x: w.at.x, y: w.at.y + (w.above ? -1 : 1) * (font * 0.80 + 8) + (1 - pop) * font * 0.3 * (w.above ? 1 : -1)), size: font,
@@ -207,12 +212,12 @@ private struct Painter {
     func stars(_ g: GraphicsContext, _ l: Lyrics) {
         for i in 0..<90 {
             let x = chance(i, 11) * size.width, y = chance(i, 12) * size.height * 0.86, r = 0.7 + 1.5 * chance(i, 13)
-            dot(g, CGPoint(x: x + sin(t * 0.05 + Double(i)) * 6, y: y), r, .white.opacity(0.10 + 0.30 * pow(0.5 + 0.5 * sin(t * (0.6 + chance(i, 14)) + Double(i)), 2)))
+            dot(g, CGPoint(x: x + sin(t * 0.05 + Double(i)) * 6 * m, y: y), r, .white.opacity(0.10 + 0.30 * pow(0.5 + 0.5 * sin(t * (0.6 + chance(i, 14)) + Double(i)), 2)))
         }
         for c in near(l.cards.map { ($0.start, $0.end) }) {
             let words = l.cards[c].words, n = words.count, life = t - words[0].start, gone = leaving(l.cards.map(\.start), c)
             guard gone < 1 else { continue }
-            let kind = Int(chance(c, 3) * 4), flip: Double = chance(c, 4) > 0.5 ? 1 : -1, w = size.width * min(0.70, 0.26 + 0.085 * Double(n)), f = size.height * 0.050
+            let kind = Int(chance(c, 3) * 4), flip: Double = chance(c, 4) > 0.5 ? 1 : -1, w = size.width * min(0.70, 0.26 + 0.085 * Double(n)), f = size.height * 0.050 * ts
             func star(_ i: Int) -> CGPoint {
                 let k = n == 1 ? 0.5 : Double(i) / Double(n - 1), jitter = (chance(c * 31 + i, 5) - 0.5) * 0.07
                 let shape = [0.16 - 0.5 * k * (1 - k) * 2.0, 0.13 * sin(k * 5.6), (i % 2 == 0 ? -0.10 : 0.11), 0.20 * (k - 0.5) - 0.14 * sin(k * .pi)][kind]
@@ -220,7 +225,7 @@ private struct Painter {
             }
             var g = g
             g.opacity = 1 - smooth(gone)
-            let zoom = 0.97 + 0.012 * life + 0.16 * smooth(gone)
+            let zoom = 1 + m * (-0.03 + 0.012 * life + 0.16 * smooth(gone))
             g.translateBy(x: middle.x, y: middle.y); g.scaleBy(x: zoom, y: zoom); g.translateBy(x: -middle.x, y: -middle.y)
             for i in 0..<n {
                 let age = t - words[i].start, p = star(i)
@@ -233,7 +238,7 @@ private struct Painter {
                     }
                 }
                 guard age > 0 else { dot(g, p, 2, .white.opacity(0.35)); continue }
-                let pop = land(age / 0.4), here = age < max(0.25, words[i].end - words[i].start), r = (here ? 17 : 11) * pop
+                let pop = settle(land(age / 0.4)), here = age < max(0.25, words[i].end - words[i].start), r = (here ? 17 : 11) * pop
                 glow(g, p, r * 3.4, accent, here ? 0.75 : 0.35)
                 var s = Path()
                 for k in 0..<8 { let a = Double(k) * .pi / 4 - .pi / 2, d = k % 2 == 0 ? r : r * 0.20, v = CGPoint(x: p.x + cos(a) * d, y: p.y + sin(a) * d); k == 0 ? s.move(to: v) : s.addLine(to: v) }
@@ -256,7 +261,7 @@ private struct Painter {
     // MARK: Web: a strand for every word, out from the middle
 
     func web(_ g: GraphicsContext, _ l: Lyrics) {
-        let spokes = 12, reach = size.height * 0.40, turn = t * 0.018
+        let spokes = 12, reach = size.height * 0.40, turn = t * 0.018 * m
         func at(_ spoke: Double, _ r: Double) -> CGPoint { let a = spoke / Double(spokes) * 2 * .pi + turn; return CGPoint(x: middle.x + cos(a) * r * 1.42, y: middle.y + sin(a) * r) }
         for s in 0..<spokes { var p = Path(); p.move(to: middle); p.addLine(to: at(Double(s), reach * 1.25)); g.stroke(p, with: .color(.white.opacity(0.13)), lineWidth: 1) }
         for k in 1...7 {
@@ -264,7 +269,7 @@ private struct Painter {
             for s in 0...spokes { let a = at(Double(s), reach * 1.2 * Double(k) / 7); s == 0 ? p.move(to: a) : p.addQuadCurve(to: a, control: at(Double(s) - 0.5, reach * 1.2 * Double(k) / 7 * 0.90)) }
             g.stroke(p, with: .color(.white.opacity(0.10)), lineWidth: 1)
         }
-        let f = size.height * 0.052
+        let f = size.height * 0.052 * ts
         for c in near(l.cards.map { ($0.start, $0.end) }) {
             let words = l.cards[c].words, gone = leaving(l.cards.map(\.start), c), from = Int(chance(c, 7) * Double(spokes))
             guard gone < 1 else { continue }
@@ -273,13 +278,13 @@ private struct Painter {
                 guard age > -0.25 else { continue }
                 // Words go round in reading order, starting top left, so they are easy to follow.
                 let place = Double(from % 2) * 0.5 + 7.4 + Double(i) * 10.5 / Double(max(words.count, 5)) - turn * Double(spokes) / (2 * .pi)
-                let r = reach * (0.66 + 0.18 * Double(i % 2)), spin = smooth((age + 0.25) / 0.45), p = at(place, r * spin), here = age < max(0.25, w.end - w.start)
+                let r = reach * (0.66 + 0.18 * Double(i % 2)), spin = settle(smooth((age + 0.25) / 0.45)), p = at(place, r * spin), here = age < max(0.25, w.end - w.start)
                 var strand = Path(); strand.move(to: middle); strand.addQuadCurve(to: p, control: CGPoint(x: (middle.x + p.x) / 2, y: (middle.y + p.y) / 2 + 16 * (1 - spin) + 5))
                 let k = 1 - smooth(gone)
                 g.stroke(strand, with: .color(accent.opacity((here ? 0.35 : 0.16) * k)), lineWidth: 9)
                 g.stroke(strand, with: .color((here ? accent : .white).opacity((here ? 1 : 0.6) * k)), lineWidth: here ? 2.6 : 1.5)
                 guard age > 0 else { continue }
-                let pop = land(age / 0.36)
+                let pop = settle(land(age / 0.36))
                 dot(g, p, 6 * pop, .white.opacity(k))
                 label(g, w.text, at: CGPoint(x: p.x, y: p.y + (p.y < middle.y ? -1 : 1) * f * 0.85), size: f, color: here ? accent : .white, opacity: smooth(age / 0.14) * k * (here ? 1 : 0.9), scale: 0.76 + 0.24 * pop, weight: .bold)
             }
@@ -292,14 +297,14 @@ private struct Painter {
     func stack(_ g: GraphicsContext, _ l: Lyrics) {
         let words = l.lines.flatMap(\.words)
         guard let now = words.lastIndex(where: { $0.start <= t }) else { return }
-        let age = t - words[now].start, k = smooth(age / 0.30), big = size.height * 0.21
+        let age = t - words[now].start, k = settle(smooth(age / 0.30)), big = size.height * 0.21 * ts, landed = settle(land(age / 0.34))
         func fit(_ s: String, _ most: CGFloat) -> CGFloat { min(most, size.width * 0.72 / textWidth(s, 100) * 100) }
         for back in (0...3).reversed() where now - back >= 0 {
             let w = words[now - back], place = Double(back) - 1 + k           // 0 = sung now, 1 and 2 above it
             let fresh = back == 0, f = fit(w.text, big)
-            let y = middle.y + size.height * 0.10 - place * size.height * 0.175 + (fresh ? (1 - land(age / 0.34)) * size.height * 0.10 : 0)
+            let y = middle.y + size.height * 0.10 - place * size.height * 0.175 * ts + (fresh ? (1 - landed) * size.height * 0.10 : 0)
             label(g, w.text, at: CGPoint(x: middle.x, y: y), size: f, color: fresh ? accent : .white, opacity: fresh ? smooth(age / 0.10) : max(0, 1 - 0.42 * place),
-                  scale: fresh ? 0.86 + 0.14 * land(age / 0.34) : max(0.3, 1 - 0.36 * place), blur: fresh ? 0 : max(0, place - 1.2) * 4)
+                  scale: fresh ? 0.86 + 0.14 * landed : max(0.3, 1 - 0.36 * place), blur: fresh ? 0 : max(0, place - 1.2) * 4)
         }
     }
 
@@ -307,8 +312,8 @@ private struct Painter {
 
     func code(_ g: GraphicsContext, _ l: Lyrics) {
         guard let now = l.lines.lastIndex(where: { $0.start <= t }) else { return }
-        let f = size.height * 0.046, left = size.width * 0.15, row = f * 1.75
-        let slide = smooth((t - l.lines[now].start) / 0.28)
+        let f = size.height * 0.046 * ts, left = size.width * 0.15, row = f * 1.75
+        let slide = settle(smooth((t - l.lines[now].start) / 0.28))
         for n in max(0, now - 4)...now {
             let y = middle.y + size.height * 0.06 + (Double(n - now) + 1 - slide) * row, dim = n == now ? 1 : max(0.12, 0.62 - 0.14 * Double(now - n))
             label(g, "\(n + 1)", at: CGPoint(x: left - f * 0.9, y: y), size: f * 0.62, color: .white, opacity: 0.35 * dim, anchor: .trailing, weight: .medium, design: .monospaced, shadow: false)
@@ -326,7 +331,7 @@ private struct Painter {
             var h = g
             h.opacity = dim
             h.addFilter(.shadow(color: .black.opacity(0.55), radius: 8))
-            h.draw(out.font(.system(size: f, weight: .bold, design: .monospaced)), at: CGPoint(x: left, y: y), anchor: .leading)
+            h.draw(out.font(.system(size: f, weight: Lettering.weight(.bold), design: .monospaced)), at: CGPoint(x: left, y: y), anchor: .leading)
         }
     }
 
@@ -334,20 +339,20 @@ private struct Painter {
 
     func chat(_ g: GraphicsContext, _ l: Lyrics) {
         guard let now = l.lines.lastIndex(where: { $0.start <= t }) else { return }
-        let f = size.height * 0.036, wide = size.width * 0.46, left = middle.x - size.width * 0.27, right = middle.x + size.width * 0.27, pad = f * 0.72
+        let f = size.height * 0.036 * ts, wide = size.width * 0.46, left = middle.x - size.width * 0.27, right = middle.x + size.width * 0.27, pad = f * 0.72
         func mine(_ n: Int) -> Bool { (0...n).reduce(0) { $0 + (chance($1, 21) < 0.42 ? 1 : 0) } % 2 == 1 }
         func rows(_ n: Int) -> [[LyricWord]] {
             var out: [[LyricWord]] = [[]], x: CGFloat = 0
             for w in l.lines[n].words { let d = textWidth(w.text, f, .semibold) + f * 0.30; if x + d > wide - pad * 2, !out[out.count - 1].isEmpty { out.append([]); x = 0 }; out[out.count - 1].append(w); x += d }
             return out
         }
-        let enter = land((t - l.lines[now].start) / 0.34)
+        let enter = settle(land((t - l.lines[now].start) / 0.34))
         var y = middle.y + size.height * 0.20
         for n in (max(0, now - 5)...now).reversed() {
             let r = rows(n), h = CGFloat(r.count) * f * 1.32 + pad * 1.1, w = r.map { $0.map { textWidth($0.text, f, .semibold) + f * 0.30 }.reduce(0, +) }.max()! + pad * 2 - f * 0.30, own = mine(n)
             let k = n == now ? enter : 1
             let box = CGRect(x: own ? right - w : left, y: y - h * k, width: w, height: h), fade = clamp((box.minY - size.height * 0.27) / (size.height * 0.14))
-            y -= (h + (n > 0 && mine(n - 1) == own ? f * 0.28 : f * 0.70)) * (n == now ? smooth((t - l.lines[now].start) / 0.26) : 1)
+            y -= (h + (n > 0 && mine(n - 1) == own ? f * 0.28 : f * 0.70)) * (n == now ? settle(smooth((t - l.lines[now].start) / 0.26)) : 1)
             guard fade > 0.01 else { break }
             var c = g
             c.opacity = fade * (n == now ? smooth((t - l.lines[now].start) / 0.12) : 1)
@@ -360,7 +365,7 @@ private struct Painter {
             for (ri, words) in r.enumerated() {
                 var x = box.minX + pad
                 for v in words {
-                    let age = t - v.start, p = land(age / 0.26), here = age >= 0 && t < v.end && n == now
+                    let age = t - v.start, p = settle(land(age / 0.26)), here = age >= 0 && t < v.end && n == now
                     label(c, v.text, at: CGPoint(x: x, y: box.minY + pad * 0.55 + (CGFloat(ri) + 0.5) * f * 1.32 - (here ? 2 : 0) + (1 - p) * 6), size: f, opacity: smooth(age / 0.10), anchor: .leading, weight: .semibold, shadow: false)
                     x += textWidth(v.text, f, .semibold) + f * 0.30
                 }
@@ -376,15 +381,16 @@ private struct Wall: View {
         if lyrics.cards.indices.contains(card) {
             let c = lyrics.cards[card], t = painter.t, size = painter.size
             let longest = c.rows.map { r in textWidth(r.map { c.words[$0].text }.joined(separator: " "), 100, .black) }.max() ?? 100
-            let f = min(size.height * 0.20, size.width * 0.66 / longest * 100), turn = sin(t * 0.33) * 17 + (chance(card, 41) - 0.5) * 12
+            let m = Lettering.motion, f = min(size.height * 0.20 * Lettering.size, size.width * min(0.9, 0.66 * Lettering.size) / longest * 100)
+            let turn = (sin(t * 0.33) * 17 + (chance(card, 41) - 0.5) * 12) * m
             VStack(alignment: .leading, spacing: -f * 0.16) {
                 ForEach(Array(c.rows.enumerated()), id: \.offset) { _, r in
                     HStack(spacing: f * 0.22) {
                         ForEach(Array(r), id: \.self) { i in
                             let age = t - c.words[i].start, k = land(age / 0.30), here = age >= 0 && t < c.words[i].end
-                            Text(c.words[i].text.uppercased()).font(.system(size: f, weight: .black)).tracking(-f * 0.035)
+                            Text(c.words[i].text.uppercased()).font(.system(size: f, weight: Lettering.weight(.black))).tracking(-f * 0.035)
                                 .foregroundStyle(here ? painter.accent : .white)
-                                .scaleEffect(age < 0 ? 1 : 1 + 1.1 * (1 - k)).opacity(smooth(age / 0.10)).blur(radius: max(0, 1 - age / 0.14) * 8)
+                                .scaleEffect(age < 0 ? 1 : 1 + 1.1 * (1 - k) * m).opacity(smooth(age / 0.10)).blur(radius: max(0, 1 - age / 0.14) * 8 * m)
                         }
                     }
                     .fixedSize()
@@ -392,7 +398,7 @@ private struct Wall: View {
             }
             .shadow(color: .black.opacity(0.5), radius: 18, x: -turn * 0.5, y: 10)
             .rotation3DEffect(.degrees(turn), axis: (x: 0.18, y: 1, z: 0), perspective: 0.75)
-            .rotationEffect(.degrees(sin(t * 0.21 + 1) * 2.2))
+            .rotationEffect(.degrees(sin(t * 0.21 + 1) * 2.2 * m))
             .frame(width: size.width, height: size.height)
             .offset(y: size.height * 0.03)
         }

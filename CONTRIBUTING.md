@@ -26,6 +26,7 @@ draw off screen or just compute, so they never disturb what you're doing:
 | `film <cover or none> <sound> <seconds>` | runs the whole scene over a sound file, off screen, and writes raw BGRA frames to stdout, for ffmpeg |
 | `words`, `position`, `songs` | lyric word timing, song position through pauses and late reports, what counts as a song |
 | `beats`, `song <file>...` | the beat finder on made-up music, or on your own sound files |
+| `lettering <seconds> <out.png>` | draws a made-up song's lyrics at that moment, in the style and lettering of `-lyricsStyle`, `-lyricsSize`, `-lyricsWeight`, `-lyricsMotion` |
 
 Others need something playing, or act on your Mac: `settings` switches every setting live and puts them back (play
 something first; it needs the desktop visible or `-drawHidden YES`, and it saves the values it started with, launch
@@ -35,7 +36,9 @@ few seconds, `notch` watches the notch, and `align` and `clicks` listen to what'
 
 Launch arguments override settings for one run without saving them, e.g. `-enabled YES -motion Still -lyrics NO`.
 `-testSound <file> -testSoundAt <unix time>` feeds a sound file as if it were heard, without the sound permission, and
-`-trace <file>` writes the scene's state 20 times a second (`-traceEvery <seconds>` for fewer).
+`-trace <file>` writes the scene's state 20 times a second (`-traceEvery <seconds>` for fewer): one tab-separated row
+in the order of `Scene.snapshot`, ending with how loud the Mac plays, the bass, the beat swell, the beats heard, the
+output delay and how many screens show the lyrics.
 
 ## What a change has to keep
 

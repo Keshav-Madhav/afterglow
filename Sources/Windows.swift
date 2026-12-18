@@ -36,7 +36,7 @@ final class SceneView: NSView {
         super.viewDidMoveToWindow()
         link?.invalidate()
         link = nil
-        guard window != nil else { return }
+        guard window != nil else { if role != .overlay { scene.words.shown(by: self, nil) }; return }
         let l = displayLink(target: self, selector: #selector(tick))
         l.add(to: .main, forMode: .common)
         link = l
@@ -69,7 +69,7 @@ final class SceneView: NSView {
             stepAside()
         }
         // Full-frame lyric styles stop too when neither the desktop nor the lock screen shows them.
-        if role != .overlay { let on = role == .lock ? !dark : seen || scene.locked; if scene.words.seen != on { scene.words.seen = on } }
+        if role != .overlay { scene.words.shown(by: self, role == .lock ? !dark : seen || scene.locked) }
     }
 
     static let tracing = UserDefaults.standard.string(forKey: "trace") != nil

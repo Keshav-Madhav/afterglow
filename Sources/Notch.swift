@@ -110,6 +110,9 @@ struct Spring {
         let e = exp(-w * dt), off = value - goal, k = speed + w * off
         value = goal + (off + k * dt) * e
         speed = (speed - w * k * dt) * e
+        // It only comes closer and closer: once the rest can't be seen (a 40th of one step of 8-bit colour), it arrives,
+        // so the picture is exactly still and drawing can stop.
+        if abs(value - goal) < 1e-4, abs(speed) < 1e-3 { value = goal; speed = 0 }
         return value
     }
 }

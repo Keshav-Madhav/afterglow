@@ -40,7 +40,9 @@ your Mac: a dusk over the sea in colours of its own, the same for every song of 
 title and lyrics.
 
 Lyrics land on the cover as they are sung, in nine styles: Words, Lines, Path (a line runs from word to word and
-the view follows it), Stars, Web, Wall, Stack, Code and Chat. Shuffle gives every song its own.
+the view follows it), Stars, Web, Wall, Stack, Code and Chat. Shuffle gives every song its own. The panel sets their
+size (60 to 150%), their weight (Bold as designed, Regular or Light) and how much they move (Lively as designed, Calm,
+or Still, where words simply fade in), for every style at once.
 
 While the Mac is locked it shows the cover, the light, lyrics, a clock and a small player. Touch the Mac and
 your picture and name appear; start typing and it opens over the system's password field. It never takes

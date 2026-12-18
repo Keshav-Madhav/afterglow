@@ -21,6 +21,8 @@ import SwiftUI
 /// `Afterglow --check cover <artist> <title> [album]` looks a cover up and says what it found.
 /// `Afterglow --check song <file>...` prints the beats it finds in sound files, played four times over.
 /// `Afterglow --check sound <seconds>` listens to this Mac's sound and prints what it hears.
+/// `Afterglow --check lettering <seconds> <out.png>` draws a made-up song's lyrics at that moment to a file, in the style
+/// and lettering of `-lyricsStyle`, `-lyricsSize`, `-lyricsWeight` and `-lyricsMotion` (nothing is saved).
 enum Check {
     static func run(_ args: [String]) -> Int32 {
         do {
@@ -41,7 +43,8 @@ enum Check {
             case "songs": songs()
             case "beats": beats()
             case "sound": sound(Double(args.last ?? "") ?? 6)
-            default: print("render | film | panel | buttons | settings | beats | song | notch | align | clicks | words | position | songs | lock | cover | sound"); return 2
+            case "lettering": lettering(Array(args.dropFirst(2)))
+            default: print("render | film | panel | buttons | settings | beats | song | notch | align | clicks | words | position | songs | lock | cover | sound | lettering"); return 2
             }
             return 0
         } catch { print("failed: \(error)"); return 1 }
@@ -457,6 +460,27 @@ enum Check {
             finished = true
         }
         while !finished { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+    }
+
+    private static func lettering(_ a: [String]) {
+        guard a.count >= 2, let t = Double(a[0]) else { return print("lettering <seconds> <out.png>") }
+        _ = NSApplication.shared
+        MainActor.assumeIsolated {
+            let lrc = "[00:00.00] every colour waits its turn tonight\n[00:04.00] the light runs round the edges of the screen\n[00:08.00] and the cover drifts behind it all\n[00:12.00] somewhere the song goes on"
+            let state = LyricsState(), size = CGSize(width: 1512, height: 982)
+            state.show(Lyrics(lrc: lrc, length: 16))
+            state.song = "Lettering"
+            state.accent = Color(.displayP3, red: 1, green: 0.62, blue: 0.30)
+            state.second = Color(.displayP3, red: 0.55, green: 0.45, blue: 1)
+            state.clock = { t }
+            state.update(at: t, active: true)
+            let r = ImageRenderer(content: ZStack { Color(white: 0.13); LyricsView(state: state, size: size) }.frame(width: size.width, height: size.height))
+            r.scale = 1
+            guard let image = r.cgImage, let d = CGImageDestinationCreateWithURL(URL(fileURLWithPath: a[1]) as CFURL, "public.png" as CFString, 1, nil) else { return print("FAIL  nothing drawn") }
+            CGImageDestinationAddImage(d, image, nil)
+            let s = Settings.shared
+            print(CGImageDestinationFinalize(d) ? "drew" : "FAIL  not written", s.lyricsStyle.rawValue, String(format: "at %.2f s, size %.0f %%,", t, s.lyricsSize * 100), s.lyricsWeight.rawValue, s.lyricsMotion.rawValue)
+        }
     }
 
     private static func sound(_ seconds: Double) {

@@ -417,11 +417,11 @@ final class Scene: ObservableObject {
 
     /// One line of internal state, for `-trace <file>`.
     var snapshot: String {
-        String(format: "%.3f\t%@\t%@\t%d\t%d\t%.2f\t%.2f\t%.3f\t%.3f\t%.3f\t%d\t%@\t%d\t%d\t%@\t%@\t%.2f\t%.4f\t%.2f\t%.3f\t%.3f\t%d\t%.3f", CACurrentMediaTime(), track.title, String(coverName.prefix { $0 != "\n" }),
+        String(format: "%.3f\t%@\t%@\t%d\t%d\t%.2f\t%.2f\t%.3f\t%.3f\t%.3f\t%d\t%@\t%d\t%d\t%@\t%@\t%.2f\t%.4f\t%.2f\t%.3f\t%.3f\t%d\t%.3f\t%@", CACurrentMediaTime(), track.title, String(coverName.prefix { $0 != "\n" }),
                track.playing ? 1 : 0, titleVisible ? 1 : 0, coverAlpha, mix, band.value, volume.value, light.value, Int(head * 1000), "\(audio.state)", frames,
                finder.requests, coverKey.hasPrefix("https") ? "apple \(fromApple?.pixels ?? 0)" : coverKey.hasPrefix("made:") ? "made" : "player \(fromPlayer?.pixels ?? 0)\(sharpened == coverKey && !sharpened.isEmpty ? " sharpened" : "")",
                words.lyrics == nil ? (lyricsAsked ? "lyrics none" : "lyrics not asked") : "lyrics \(words.showing ? "showing" : "waiting") card \(words.card) word \(words.word)", position, gpu.value,
-               speaker, bass.value, swell.value, beatsHeard, audio.delay)
+               speaker, bass.value, swell.value, beatsHeard, audio.delay, words.seenBy)
     }
 
     private func smooth(_ x: Float) -> Float { x * x * (3 - 2 * x) }

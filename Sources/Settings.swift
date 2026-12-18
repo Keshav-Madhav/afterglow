@@ -20,6 +20,19 @@ enum LyricsStyle: String, CaseIterable, Identifiable {
     }
 }
 
+/// How heavy the lyrics are set: Bold is each style as designed, the others step its weight down.
+enum LyricsWeight: String, CaseIterable, Identifiable {
+    case bold = "Bold", regular = "Regular", light = "Light"
+    var id: String { rawValue }
+}
+
+/// How much the lyrics move: Lively is each style as designed, Calm softens every landing, slam and sway, Still lets
+/// words simply fade in.
+enum LyricsMotion: String, CaseIterable, Identifiable {
+    case lively = "Lively", calm = "Calm", still = "Still"
+    var id: String { rawValue }
+}
+
 final class Settings: ObservableObject {
     static let shared = Settings()
     private let store = UserDefaults.standard
@@ -33,6 +46,10 @@ final class Settings: ObservableObject {
     @Published var lyricsSpeed: Double { didSet { store.set(lyricsSpeed, forKey: "lyricsSpeed") } }
     /// Seconds the words come earlier (+) or later (-) than the database says.
     @Published var lyricsLead: Double { didSet { store.set(lyricsLead, forKey: "lyricsLead") } }
+    /// The lyrics' size against each style's own, 0.6 to 1.5.
+    @Published var lyricsSize: Double { didSet { store.set(lyricsSize, forKey: "lyricsSize") } }
+    @Published var lyricsWeight: LyricsWeight { didSet { store.set(lyricsWeight.rawValue, forKey: "lyricsWeight") } }
+    @Published var lyricsMotion: LyricsMotion { didSet { store.set(lyricsMotion.rawValue, forKey: "lyricsMotion") } }
     @Published var showTitle: Bool { didSet { store.set(showTitle, forKey: "showTitle") } }
     @Published var keepCover: Bool { didSet { store.set(keepCover, forKey: "keepCover") } }
     @Published var aboveWindows: Bool { didSet { store.set(aboveWindows, forKey: "aboveWindows") } }
@@ -51,7 +68,8 @@ final class Settings: ObservableObject {
 
     private init() {
         store.register(defaults: [
-            "enabled": true, "showCover": true, "onlineCovers": true, "lyrics": true, "lyricsLead": 0.0, "lyricsSpeed": 0.0, "lyricsStyle": LyricsStyle.words.rawValue, "showTitle": true, "keepCover": false, "aboveWindows": false, "lockScreen": true, "keepAwake": false,
+            "enabled": true, "showCover": true, "onlineCovers": true, "lyrics": true, "lyricsLead": 0.0, "lyricsSpeed": 0.0, "lyricsStyle": LyricsStyle.words.rawValue,
+            "lyricsSize": 1.0, "lyricsWeight": LyricsWeight.bold.rawValue, "lyricsMotion": LyricsMotion.lively.rawValue, "showTitle": true, "keepCover": false, "aboveWindows": false, "lockScreen": true, "keepAwake": false,
             "motion": Motion.music.rawValue, "thickness": 26.0, "glow": 0.6, "reactivity": 0.6, "travel": 0.5, "brightness": 0.85,
             "ownColors": false, "colorA": [0.66, 0.27, 1.0], "colorB": [0.16, 0.22, 1.0],
         ])
@@ -62,6 +80,9 @@ final class Settings: ObservableObject {
         lyricsStyle = LyricsStyle(rawValue: store.string(forKey: "lyricsStyle") ?? "") ?? .words
         lyricsSpeed = store.double(forKey: "lyricsSpeed")
         lyricsLead = store.double(forKey: "lyricsLead")
+        lyricsSize = min(1.5, max(0.6, store.double(forKey: "lyricsSize")))
+        lyricsWeight = LyricsWeight(rawValue: store.string(forKey: "lyricsWeight") ?? "") ?? .bold
+        lyricsMotion = LyricsMotion(rawValue: store.string(forKey: "lyricsMotion") ?? "") ?? .lively
         showTitle = store.bool(forKey: "showTitle")
         keepCover = store.bool(forKey: "keepCover")
         aboveWindows = store.bool(forKey: "aboveWindows")
