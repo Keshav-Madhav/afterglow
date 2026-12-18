@@ -215,6 +215,9 @@ final class AudioTap {
         }
     }
 
+    /// How late the speakers or headphones play what the tap hears, in seconds.
+    var delay: Double { shared.withLock { $0.delay } }
+
     enum State: Equatable { case off, starting, hearing, silent, failed(String) }
     var state: State {
         shared.withLock { s in

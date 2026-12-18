@@ -327,19 +327,38 @@ enum SystemVolume {
         var v = UInt32(0), n = UInt32(4)
         return AudioObjectGetPropertyData(d, &a, 0, nil, &n, &v) == noErr && v != 0
     }
+    /// Headphones: Bluetooth (earphones mostly), or a wire in the headphone jack.
+    static var headphones: Bool {
+        guard let d = device() else { return false }
+        var a = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyTransportType, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        var t = UInt32(0), n = UInt32(4)
+        if AudioObjectGetPropertyData(d, &a, 0, nil, &n, &t) == noErr, t == kAudioDeviceTransportTypeBluetooth || t == kAudioDeviceTransportTypeBluetoothLE { return true }
+        a = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyDataSource, mScope: kAudioDevicePropertyScopeOutput, mElement: kAudioObjectPropertyElementMain)
+        var source = UInt32(0); n = 4
+        return AudioObjectGetPropertyData(d, &a, 0, nil, &n, &source) == noErr && source == 0x6864_706E   // 'hdpn'
+    }
+    /// How loud the music is for whoever listens, 0 to 1. Headphones count the volume double: half volume in earphones
+    /// is as loud as speakers turned all the way up, so at an ordinary earphone volume the light still follows the beat.
+    static var loudness: Float {
+        if muted { return 0 }
+        let v = get() ?? 1
+        return sqrt(min(1, headphones ? 2 * v : v))
+    }
+
     static func set(_ v: Float) {
         guard let d = device() else { return }
         var v = Float32(min(1, max(0, v)))
         AudioObjectSetPropertyData(d, &address, 0, nil, 4, &v)
     }
 
-    /// Calls `change` when the volume or mute changes, or another output is chosen: a drawing that has stopped (nothing
+    /// Calls `change` when the volume or mute changes, headphones go in or out, or another output is chosen: a drawing that has stopped (nothing
     /// moving) hears of it, so unmuting brings the light back. (While it draws, the scene reads the volume 4 times a second.)
     static func watch(_ change: @escaping () -> Void) {
         var output = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
         var watched: AudioObjectID?
         let changed: AudioObjectPropertyListenerBlock = { _, _ in change() }
-        var keys = [address, AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyMute, mScope: kAudioDevicePropertyScopeOutput, mElement: kAudioObjectPropertyElementMain)]
+        var keys = [address, AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyMute, mScope: kAudioDevicePropertyScopeOutput, mElement: kAudioObjectPropertyElementMain),
+                    AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyDataSource, mScope: kAudioDevicePropertyScopeOutput, mElement: kAudioObjectPropertyElementMain)]
         func follow() {
             if let old = watched { for i in keys.indices { AudioObjectRemovePropertyListenerBlock(old, &keys[i], .main, changed) } }
             watched = device()

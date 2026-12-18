@@ -33,7 +33,8 @@ final class Scene: ObservableObject {
     private var bass = Spring(11), swell = Spring(14), pace = Spring(2.2)
     private var lastSound = -1e9
     var pretendPosition: Double?                              // film mode
-    private var speaker: Float = 1, speakerRead = 0.0         // the Mac's own volume; 0 when muted
+    private var speaker: Float = 1, speakerRead = 0.0         // how loud the Mac plays (SystemVolume.loudness); 0 when muted
+    private var beatsHeard = 0                                // (for the trace)
     private var lightGoal: Float = 0                          // where the light is going: 1 while it should show
     private var steadyAt = -1e9, restarting = false            // when a drawing last moved the clock at its own pace
     private var last = 0.0
@@ -316,7 +317,7 @@ final class Scene: ObservableObject {
         if now - speakerRead > 0.25, !audio.simulated {
             speakerRead = now
             // (for testing: -testSpeaker 1 stands in for the Mac's volume, so a muted Mac can be measured with its light)
-            speaker = Scene.testSpeaker ?? (SystemVolume.muted ? 0 : sqrt(SystemVolume.get() ?? 1))
+            speaker = Scene.testSpeaker ?? SystemVolume.loudness
         }
         var on = track.playing && speaker > 0.02
         var v: Float = 0.45, b: Float = 0, full: Float = 0.3                // what it looks like when it can't hear
@@ -327,7 +328,7 @@ final class Scene: ObservableObject {
                 (v, b, full) = (f.volume, f.bass * (0.3 + 1.1 * react), f.full)
                 if f.volume > 0.004 { lastSound = now }
                 on = on && now - lastSound < 1.5                        // a breath between notes is not silence
-                for beat in audio.takeBeats(at: now) { swell.push(beat.strength * (0.25 + 1.1 * react) * (0.2 + 0.8 * band.value) * speaker) }
+                for beat in audio.takeBeats(at: now) { beatsHeard += 1; swell.push(beat.strength * (0.25 + 1.1 * react) * (0.2 + 0.8 * band.value) * speaker) }
             } else {
                 // Permission given while running only counts for a new tap, so try again a few times.
                 if audio.state == .silent, retries < 8, now - lastRetry > 8 { retries += 1; lastRetry = now; audio.restart() }
@@ -397,10 +398,11 @@ final class Scene: ObservableObject {
 
     /// One line of internal state, for `-trace <file>`.
     var snapshot: String {
-        String(format: "%.3f\t%@\t%@\t%d\t%d\t%.2f\t%.2f\t%.3f\t%.3f\t%.3f\t%d\t%@\t%d\t%d\t%@\t%@\t%.2f\t%.4f", CACurrentMediaTime(), track.title, String(coverName.prefix { $0 != "\n" }),
+        String(format: "%.3f\t%@\t%@\t%d\t%d\t%.2f\t%.2f\t%.3f\t%.3f\t%.3f\t%d\t%@\t%d\t%d\t%@\t%@\t%.2f\t%.4f\t%.2f\t%.3f\t%.3f\t%d\t%.3f", CACurrentMediaTime(), track.title, String(coverName.prefix { $0 != "\n" }),
                track.playing ? 1 : 0, titleVisible ? 1 : 0, coverAlpha, mix, band.value, volume.value, light.value, Int(head * 1000), "\(audio.state)", frames,
                finder.requests, coverKey.hasPrefix("https") ? "apple \(fromApple?.pixels ?? 0)" : "player \(fromPlayer?.pixels ?? 0)\(sharpened == coverKey && !sharpened.isEmpty ? " sharpened" : "")",
-               words.lyrics == nil ? (lyricsAsked ? "lyrics none" : "lyrics not asked") : "lyrics \(words.showing ? "showing" : "waiting") card \(words.card) word \(words.word)", position, gpu.value)
+               words.lyrics == nil ? (lyricsAsked ? "lyrics none" : "lyrics not asked") : "lyrics \(words.showing ? "showing" : "waiting") card \(words.card) word \(words.word)", position, gpu.value,
+               speaker, bass.value, swell.value, beatsHeard, audio.delay)
     }
 
     private func smooth(_ x: Float) -> Float { x * x * (3 - 2 * x) }
