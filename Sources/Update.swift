@@ -71,6 +71,7 @@ final class Updater: ObservableObject {
     // MARK: lifecycle
 
     func start() {
+        if let why = off, Addon.isTestCopy { return state = .off(why) }      // (a test copy touches nothing of the real one's)
         readLastInstall()
         DispatchQueue.main.asyncAfter(deadline: .now() + 25) { [weak self] in self?.clearLeftovers() }
         if let why = off { return state = .off(why) }
@@ -88,6 +89,7 @@ final class Updater: ObservableObject {
 
     /// It's up and drawing: the helper that installed it may let go of the previous copy.
     func cameUp() {
+        guard !Addon.isTestCopy else { return }
         try? fm.createDirectory(at: caches, withIntermediateDirectories: true)
         try? version.write(to: alive, atomically: true, encoding: .utf8)
         if justUpdated { DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.readLastInstall() } }
