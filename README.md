@@ -1,25 +1,32 @@
-# Afterglow
+<h1 align="center">Afterglow</h1>
 
-A live wallpaper for macOS that follows your music. The cover of what's playing fills the desktop
-behind your icons and drifts slowly, and light in the cover's colours runs around the screen
+<p align="center">A live wallpaper for macOS that follows your music.<br>
+The cover of what's playing on your desktop and lock screen, its lyrics, and a light around the screen that moves
+with the sound.</p>
+
+<p align="center">Free and open source · macOS 15+ on Apple Silicon · no account, no tracking</p>
+
+<p align="center"><img src="docs/desktop.jpg" width="860" alt="A desktop filled by a song's cover, a sunset over the sea, with a soft violet and orange light running around the screen edge and the notch"></p>
+
+The cover of what's playing fills the desktop behind your icons and drifts slowly, and light in the cover's colours runs around the screen
 edge: a soft glow all round, with a brighter patch that travels through it. How bright, thick and fast it is
 follows the loudness: a faint patch in quiet parts, a band that swells on the beat when the music is full.
 The Travel slider sets the mix, from an even glow to only the travelling patch. It goes around the camera notch, and around
-Vorssaint's island as it opens and closes. Without music, or with the Mac muted, there is no light at all and
+the island of Vorssaint's notch app as it opens and closes. Without music, or with the Mac muted, there is no light at all and
 nothing is drawn; a few seconds later your normal wallpaper is back. Up to 120 fps, 60 on battery.
 
-With nothing playing (and no cover kept up) it costs nothing: no frames, no timers, and no window above the others (a
-window there is told of every move of the pointer, even a transparent one), so it never wakes; the full-size frames are
-let go too. While it plays, a layer with nothing to show isn't drawn, and a frame that would look exactly like the one on
-show isn't drawn again (a Still picture while lyrics are sung over it).
+## Get it
 
-**With [Tidewall](https://github.com/Keshav-Madhav/tidewall).** Afterglow draws just above Tidewall's wall and below
-your icons, so without music the wall shows as usual and the light runs over it. While a cover is fully up it hides
-the wall, and says so: the distributed notification `app.afterglow.covers` carries the hidden screens' display ids
-(`displays`, empty when none) and how many seconds that holds (`for`; renewed every 10 s). Tidewall rests those screens
-as if behind a full-screen app, and is drawing again before the cover has faded. Only display ids are sent.
+There are no releases yet: build it from source, which takes under a minute. You need an Apple Silicon Mac with
+macOS 15 or later and the Xcode command-line tools (`xcode-select --install`).
 
-Written from scratch after looking at how [Lumn](https://www.trylumn.xyz/) behaves. No Lumn code or assets.
+    git clone https://github.com/Keshav-Madhav/afterglow.git
+    cd afterglow
+    ./build.sh install   # builds build/Afterglow.app, copies it to ~/Applications and starts it
+
+It is signed ad-hoc with a fixed identity, so macOS keeps the sound permission across rebuilds. The catch: another
+program on this Mac could claim the same identity and inherit that permission. Signing with your own certificate
+closes that: `SIGN_ID="My Certificate" ./build.sh install`.
 
 ## Use
 
@@ -27,7 +34,8 @@ It lives in the menu bar (the filled rectangle). Works with any app that shows u
 system's Now Playing: YouTube Music, Apple Music, Spotify, browsers.
 
 Browsers hand over small covers (150-544 px), and Firefox and Zen often none: when a page sends the same song
-info twice, they remove the cover and never put it back. So Afterglow looks the original up at Apple.
+info twice, they remove the cover and never put it back ([why](docs/firefox-artwork-bug.md)). So Afterglow looks
+the original up at Apple.
 
 Lyrics land on the cover as they are sung, in nine styles: Words, Lines, Path (a line runs from word to word and
 the view follows it), Stars, Web, Wall, Stack, Code and Chat. Shuffle gives every song its own.
@@ -36,14 +44,20 @@ While the Mac is locked it shows the cover, the light, lyrics, a clock and a sma
 your picture and name appear; start typing and it opens over the system's password field. It never takes
 the keyboard, and never changes your wallpaper settings.
 
-## Build
+## With Tidewall
 
-    ./build.sh           # build/Afterglow.app
-    ./build.sh install   # also copies it to ~/Applications and starts it
+[Tidewall](https://github.com/Keshav-Madhav/tidewall) is a live wallpaper that flows around your windows. Afterglow draws just above Tidewall's wall and below
+your icons, so without music the wall shows as usual and the light runs over it. While a cover is fully up it hides
+the wall, and says so: the distributed notification `app.afterglow.covers` carries the hidden screens' display ids
+(`displays`, empty when none) and how many seconds that holds (`for`; renewed every 10 s). Tidewall (from its next
+version) rests those screens as if behind a full-screen app, and is drawing again before the cover has faded. Only display ids are sent.
 
-Needs Xcode. It is signed ad-hoc with a fixed identity, so macOS should keep the sound permission across
-rebuilds. The catch: another program on this Mac could claim the same identity and inherit that
-permission. Signing with your own certificate closes that: `SIGN_ID="My Certificate" ./build.sh install`.
+## What it costs
+
+With nothing playing (and no cover kept up) it costs nothing: no frames, no timers, and no window above the others (a
+window there is told of every move of the pointer, even a transparent one), so it never wakes; the full-size frames are
+let go too. While it plays, a layer with nothing to show isn't drawn, and a frame that would look exactly like the one on
+show isn't drawn again (a Still picture while lyrics are sung over it).
 
 ## What it can see
 
@@ -83,6 +97,22 @@ permission. Signing with your own certificate closes that: `SIGN_ID="My Certific
 
 `Experiments/` is not part of the app: `Voice.swift` follows the singer by isolating the voice, and needs tuning on
 more real songs before it is better than the simple rule.
+
+Testing and the rules a change has to keep are in [CONTRIBUTING.md](CONTRIBUTING.md); security reports go through
+[SECURITY.md](SECURITY.md).
+
+## Credits
+
+- Timed lyrics come from [LRCLIB](https://lrclib.net), a free community database, and covers from Apple's public
+  search.
+- Letting the Apple-signed `/usr/bin/perl` load a helper to read Now Playing is the approach published by
+  [mediaremote-adapter](https://github.com/ungive/mediaremote-adapter).
+- The look was inspired by [Lumn](https://www.trylumn.xyz/) and its lyrics app Verci. Afterglow is written from
+  scratch, with no code or assets from either.
+
+## License
+
+[GNU GPL version 3](LICENSE). See [NOTICE](NOTICE).
 
 ## Remove
 

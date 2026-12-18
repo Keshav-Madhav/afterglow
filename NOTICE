@@ -1,0 +1,5 @@
+Copyright (C) 2026 the Afterglow authors.
+
+Afterglow is licensed under the GNU General Public License, version 3. See LICENSE.
+It contains no third-party code. The services it can use (Apple's public search for covers, LRCLIB for lyrics) are
+described in README.md.

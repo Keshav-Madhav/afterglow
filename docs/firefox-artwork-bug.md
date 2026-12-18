@@ -1,6 +1,6 @@
 # Firefox/Zen on macOS: the song cover disappears from Now Playing and does not come back
 
-A draft bug report. Nothing has been sent. To report it, file it in Mozilla's Bugzilla, probably under
+A bug report for Firefox, not filed yet. It belongs in Mozilla's Bugzilla, probably under
 **Core › Audio/Video: Playback** (media session and media keys live there). Zen only repackages Firefox here,
 so the fix belongs in Firefox.
 

@@ -1,0 +1,53 @@
+# Contributing to Afterglow
+
+Thanks for wanting to help. Afterglow is small: Swift and Metal, one file per concern in `Sources/`, the look in
+`Resources/Shaders.metal`, and a tiny Objective-C helper in `Helper/`. No package manager, no dependencies, no build
+system beyond `swiftc`.
+
+## Getting started
+
+Needs an Apple Silicon Mac with macOS 15 or later, and the Xcode command-line tools (`xcode-select --install`).
+
+```sh
+./build.sh            # build/Afterglow.app
+./build.sh install    # also copies it to ~/Applications and starts it
+```
+
+The shader is compiled when the app starts, so a change to `Shaders.metal` needs only a rebuild of the bundle.
+
+## Testing without touching your desktop
+
+`Afterglow --check ...` runs from the built app (`build/Afterglow.app/Contents/MacOS/Afterglow --check ...`). These
+draw off screen or just compute, so they never disturb what you're doing:
+
+| check | what it does |
+|---|---|
+| `render <cover> <out.png> [key=value ...]` | draws one frame to a file (`notch=190`, `head=`, `volume=`, `travel=`, ...) |
+| `film <cover or none> <sound> <seconds>` | runs the whole scene over a sound file, off screen, and writes raw BGRA frames to stdout, for ffmpeg |
+| `words`, `position`, `songs` | lyric word timing, song position through pauses and late reports, what counts as a song |
+| `beats`, `song <file>...` | the beat finder on made-up music, or on your own sound files |
+
+Others need something playing, or act on your Mac: `settings` switches every setting live and puts them back (play
+something first; it needs the desktop visible or `-drawHidden YES`, and it saves the values it started with, launch
+arguments included), `buttons` presses the player's playback buttons, `panel` and `lock <cover>` open a window for a
+few seconds, `notch` watches the notch, and `align` and `clicks` listen to what's playing. The header of
+`Sources/Check.swift` lists them all.
+
+Launch arguments override settings for one run without saving them, e.g. `-enabled YES -motion Still -lyrics NO`.
+`-testSound <file> -testSoundAt <unix time>` feeds a sound file as if it were heard, without the sound permission, and
+`-trace <file>` writes the scene's state 20 times a second (`-traceEvery <seconds>` for fewer).
+
+## What a change has to keep
+
+- **Nothing new leaves the Mac.** The network is used for covers and lyrics only, each behind a switch. No analytics,
+  no crash reporting, no identifiers. A new kind of request needs its own switch and a line in README.md.
+- **Idle costs nothing.** With nothing playing there are no frames, no timers and no window above the others. Measure
+  wakeups with `proc_pid_rusage` (package-idle plus interrupt wakeups), not `top`'s IDLEW column.
+- **Zero visible change from an optimisation.** Compare frames, not impressions: `render`, `film`, or a trace.
+- **Never change the user's wallpaper settings**, and never take the keyboard on the lock screen.
+- **Never play sound** in a test unless the person running it asked for it.
+
+## Style
+
+Four-space indents. Comments say why, in plain sentences. Keep each file about one thing, and name things for what
+they do on screen. Before a pull request, build with no warnings and run the offline checks above.
