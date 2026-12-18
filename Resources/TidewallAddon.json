@@ -7,7 +7,7 @@
   "homepage": "https://github.com/Keshav-Madhav/afterglow",
   "size": 560000,
   "license": "GPL-3.0",
-  "tint": ["#b63cff", "#2439ff"],
+  "tint": ["#ff2a3a", "#1a0608"],
   "preview": "Preview.jpg",
   "features": [
     { "title": "Cover", "text": "The cover of what’s playing fills your desktop and lock screen, and drifts slowly." },
