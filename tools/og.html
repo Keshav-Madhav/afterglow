@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Afterglow social card</title>
+<!-- The social card, site/img/og.jpg: serve the repo root (python3 -m http.server), open /tools/og.html at 1200 x 630 and save a screenshot as JPEG. -->
+<link rel="stylesheet" href="../site/style.css">
+<style>
+  html, body { margin: 0; background: #0e0908; width: 1200px; height: 630px; overflow: hidden; }
+  .og { position: relative; width: 1200px; height: 630px; overflow: hidden; isolation: isolate; }
+  .og .scene { --hz: 64%; --sx: 74%; --sw: 72%; }
+  .og .smoke { animation: none; }
+  .og .lap { display: none; }
+  .og .even { animation: none; opacity: 1; --rw: 170px; box-shadow: inset 0 0 0 3px rgb(255 91 46 / .6), inset 0 0 60px 14px rgb(255 91 46 / .45); }
+  .og .t { position: absolute; z-index: 6; left: 76px; top: 150px; }
+  .og h1 { margin: 0 0 0 -6px; font: italic 400 200px/.86 "Instrument Serif"; letter-spacing: -.02em; color: #fbefe8; text-shadow: 0 0 60px rgb(255 91 46 / .5); }
+  .og p { margin: 34px 0 0; font: 400 34px/1.3 "Instrument Sans"; color: #f0ddd4; }
+  .og .ic { position: absolute; z-index: 6; left: 62px; top: 52px; width: 92px; height: 92px; }
+  .og .fine { position: absolute; z-index: 6; left: 76px; bottom: 58px; font-size: 22px; color: #d8c0b6; }
+</style></head>
+<body><div class="og"><div class="scene"><i class="sun"></i><i class="sea"></i><i class="smoke"></i><i class="grain"></i></div>
+<img class="ic" src="../site/img/icon-256.png" alt="">
+<div class="t"><h1>Afterglow</h1><p>A live wallpaper that follows your music.</p></div>
+<div class="fine">Free and open source · macOS 15+ · Apple silicon</div>
+<div class="edge"><i class="even"></i></div></div></body></html>

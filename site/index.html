@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Afterglow · a live wallpaper that follows your music</title>
+<meta name="description" content="A free, open-source live wallpaper for macOS: the cover of what's playing fills your desktop and lock screen, its lyrics land on it in nine styles, and a light runs round the screen edge to the beat.">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0e0908">
+<link rel="canonical" href="https://afterglow.keshav-madhav.com/">
+<link rel="preload" href="fonts/InstrumentSerif-italic-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/InstrumentSans-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="img/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="img/icon-64.png" type="image/png" sizes="64x64">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<meta property="og:title" content="Afterglow · a live wallpaper that follows your music">
+<meta property="og:description" content="The cover of what's playing on your desktop and lock screen, its lyrics, and a light round the screen that moves with the sound. Free for macOS.">
+<meta property="og:image" content="https://afterglow.keshav-madhav.com/img/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Afterglow: a low red sun over a dark sea, with a red light round the edge of the picture">
+<meta property="og:url" content="https://afterglow.keshav-madhav.com/">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Afterglow · a live wallpaper that follows your music">
+<meta name="twitter:description" content="The cover of what's playing on your desktop and lock screen, its lyrics, and a light round the screen that moves with the sound. Free for macOS.">
+<meta name="twitter:image" content="https://afterglow.keshav-madhav.com/img/og.jpg">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <a class="pill mark" href="#top"><img src="img/icon-128.png" width="30" height="30" alt="">Afterglow</a>
+  <nav class="links" aria-label="Sections">
+    <a class="pill plain wide" href="#what">What it does</a>
+    <a class="pill plain wide" href="#privacy">Privacy</a>
+    <a class="pill plain wide" href="#tidewall">Tidewall</a>
+    <a class="pill plain" href="#get">Download</a>
+  </nav>
+</header>
+
+<main id="main">
+  <!-- the page's first screen is a desktop at dusk: the title card bottom left, lyrics over the sky, the light running round its edge -->
+  <section class="hero" id="top" aria-labelledby="hero-h">
+    <div class="scene" aria-hidden="true"><i class="sun"></i><i class="sea"></i><i class="smoke"></i><i class="grain"></i></div>
+    <div class="hero-lyrics" aria-hidden="true">
+      <p class="dim">we kept the radio low</p>
+      <p class="now">the city burned <span>slow</span></p>
+      <p class="dim">in the rear-view mirror</p>
+    </div>
+    <div class="hero-copy">
+      <h1 id="hero-h">Afterglow</h1>
+      <p class="lede">The song you're playing, glowing on your desktop.</p>
+      <div class="cta">
+        <a class="b1" href="https://github.com/Keshav-Madhav/afterglow/releases/latest">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M8 2v8.5M4.2 7 8 10.8 11.8 7M3 13.5h10"/></svg>
+          Download for macOS</a>
+        <a class="b2" href="https://github.com/Keshav-Madhav/afterglow">Source on GitHub</a>
+      </div>
+      <p class="fine">Free and open source · macOS 15+ · Apple silicon</p>
+    </div>
+    <div class="edge" aria-hidden="true"><i class="even"></i><i class="lap"></i></div>
+  </section>
+
+  <section class="intro wrap" id="what" aria-labelledby="what-h">
+    <h2 id="what-h">A live wallpaper that <em>follows your music.</em></h2>
+    <p>While a song plays, its cover fills your desktop and your lock screen. Its lyrics land on it as they're sung, and a light in the cover's colours runs round the edge of the screen, to the beat. When the music stops, your own wallpaper comes back.</p>
+  </section>
+
+  <!-- cover -->
+  <section class="feature wrap" id="cover" aria-labelledby="cover-h">
+    <div class="text">
+      <p class="label">Cover</p>
+      <h3 id="cover-h">The cover fills the desktop.</h3>
+      <p>The cover of what's playing fills the desktop behind your icons, drifting slowly. It works with any app that shows in the Mac's Now Playing: YouTube Music, Apple Music, Spotify, your browser.</p>
+      <p>Browsers hand over small covers, or none, so Afterglow looks up the sharp original. A song with no cover anywhere gets one made on your Mac: a dusk over the sea in colours of its own, the same for every song of an album.</p>
+    </div>
+    <figure class="shot">
+      <img src="img/desktop-1200.webp" srcset="img/desktop-800.webp 800w, img/desktop-1200.webp 1200w" sizes="(max-width: 860px) calc(100vw - 40px), 620px" width="1200" height="750" loading="lazy" decoding="async" alt="A Mac desktop filled by a song's cover, a low sun over a dark sea in warm browns and reds, with three lines of lyrics across it and an orange light along the screen's left edge">
+      <figcaption>A cover Afterglow made for a song that had none.</figcaption>
+    </figure>
+  </section>
+
+  <!-- lyrics -->
+  <section class="feature wrap flip" id="lyrics" aria-labelledby="lyrics-h">
+    <div class="text">
+      <p class="label">Lyrics</p>
+      <h3 id="lyrics-h">The words land as they're sung.</h3>
+      <p>Each line arrives on the cover as it's sung, in one of nine styles. Shuffle gives every song a style of its own, the same each time it plays.</p>
+      <p>Set their size (60 to 150%), their weight (Bold, Regular or Light) and how much they move (Lively, Calm, or Fade, where words simply fade in), for every style at once.</p>
+    </div>
+    <figure class="shot">
+      <img src="img/path-1280.webp" srcset="img/path-800.webp 800w, img/path-1280.webp 1280w" sizes="(max-width: 860px) calc(100vw - 40px), 620px" width="1280" height="800" loading="lazy" decoding="async" alt="The Path style: a red line runs from word to word over a dusk cover, through 'long' and 'after' to 'the', which glows coral as it's sung">
+      <figcaption>Path: a line runs from word to word, and the view follows it.</figcaption>
+    </figure>
+  </section>
+
+  <section class="wrap styles" aria-labelledby="styles-h">
+    <h3 id="styles-h" class="sr">The nine lyric styles</h3>
+    <ul class="tiles">
+      <li class="tile">
+        <div class="pic" aria-hidden="true"><div class="scene mini"><i class="sun"></i><i class="sea"></i></div>
+          <svg viewBox="0 0 320 200"><text class="ly w" x="160" y="104" text-anchor="middle" font-size="34" style="--i:0">kept the <tspan class="sung">radio</tspan></text></svg></div>
+        <p><b>Words</b> Big words land one at a time.</p>
+      </li>
+      <li class="tile">
+        <div class="pic" aria-hidden="true"><div class="scene mini"><i class="sun"></i><i class="sea"></i></div>
+          <svg viewBox="0 0 320 200"><g class="ly" text-anchor="middle">
+            <text class="w faint" x="160" y="66" font-size="15" style="--i:0">we kept the radio low</text>
+            <text class="w" x="160" y="98" font-size="23" style="--i:1">the city <tspan class="half">burned slow</tspan></text>
+            <text class="w faint" x="160" y="128" font-size="15" style="--i:2">in the rear-view mirror</text></g></svg></div>
+        <p><b>Lines</b> The line lights up word by word.</p>
+      </li>
+      <li class="tile">
+        <div class="pic" aria-hidden="true"><div class="scene mini"><i class="sun"></i><i class="sea"></i></div>
+          <svg viewBox="0 0 320 200">
+            <path class="trail" d="M14 112 C 40 116, 52 128, 62 128"/>
+            <path class="line" d="M62 128 C 86 128, 98 80, 126 80 S 168 126, 196 124 S 244 76, 270 70"/>
+            <circle class="tip" cx="270" cy="70" r="16"/><circle cx="270" cy="70" r="3.5" fill="#fff"/>
+            <g class="ly"><text class="w" x="62" y="154" text-anchor="middle" font-size="22" style="--i:0">kept</text>
+            <text class="w" x="126" y="64" text-anchor="middle" font-size="22" style="--i:1">the</text>
+            <text class="w sung" x="196" y="152" text-anchor="middle" font-size="24" style="--i:2">radio</text></g>
+            <circle class="node" cx="62" cy="128" r="4"/><circle class="node" cx="126" cy="80" r="4"/><circle class="node on" cx="196" cy="124" r="4.5"/>
+          </svg></div>
+        <p><b>Path</b> A line runs from word to word.</p>
+      </li>
+      <li class="tile">
+        <div class="pic" aria-hidden="true"><div class="scene mini"><i class="sun"></i><i class="sea"></i></div>
+          <svg viewBox="0 0 320 200">
+            <g class="dust"><circle cx="30" cy="28" r="1.1"/><circle cx="84" cy="18" r=".8"/><circle cx="150" cy="34" r="1.2"/><circle cx="212" cy="16" r=".9"/><circle cx="276" cy="30" r="1.3"/><circle cx="300" cy="62" r=".8"/><circle cx="20" cy="74" r=".9"/><circle cx="246" cy="44" r=".7"/><circle cx="110" cy="44" r=".8"/><circle cx="186" cy="56" r=".7"/></g>
+            <path class="link" d="M66 100 L124 72 L192 96"/><path class="link soft" d="M192 96 L252 70"/>
+            <path class="star" d="M66 89 l2.2 8.8 8.8 2.2 -8.8 2.2 -2.2 8.8 -2.2 -8.8 -8.8 -2.2 8.8 -2.2z"/>
+            <path class="star" d="M124 61 l2.2 8.8 8.8 2.2 -8.8 2.2 -2.2 8.8 -2.2 -8.8 -8.8 -2.2 8.8 -2.2z"/>
+            <circle class="halo" cx="192" cy="96" r="20"/>
+            <path class="star" d="M192 80 l3.2 12.8 12.8 3.2 -12.8 3.2 -3.2 12.8 -3.2 -12.8 -12.8 -3.2 12.8 -3.2z"/>
+            <circle cx="252" cy="70" r="2" fill="#fff" opacity=".45"/>
+            <g class="ly" text-anchor="middle"><text class="w" x="66" y="132" font-size="18" style="--i:0">kept</text><text class="w" x="124" y="54" font-size="18" style="--i:1">the</text><text class="w sung" x="192" y="134" font-size="19" style="--i:2">radio</text></g>
+          </svg></div>
+        <p><b>Stars</b> Each line is a constellation, star by star.</p>
+      </li>
+      <li class="tile">
+        <div class="pic" aria-hidden="true"><div class="scene mini"><i class="sun"></i><i class="sea"></i></div>
+          <svg viewBox="0 0 320 200">
+            <g class="spokes"><path d="M160 96 L330 96M160 96 L307 46M160 96 L245 4M160 96 L160 -4M160 96 L75 4M160 96 L13 46M160 96 L-10 96M160 96 L13 146M160 96 L75 188M160 96 L160 196M160 96 L245 188M160 96 L307 146"/>
+              <ellipse cx="160" cy="96" rx="50" ry="35"/><ellipse cx="160" cy="96" rx="98" ry="69"/><ellipse cx="160" cy="96" rx="146" ry="103"/></g>
+            <path class="strand" d="M160 96 Q 128 86 92 56"/><path class="strand" d="M160 96 Q 200 82 232 48"/><path class="strand on" d="M160 96 Q 206 112 238 134"/>
+            <circle cx="92" cy="56" r="4" fill="#fff"/><circle cx="232" cy="48" r="4" fill="#fff"/><circle cx="238" cy="134" r="4.5" fill="#fff"/>
+            <circle class="halo" cx="160" cy="96" r="16"/><circle cx="160" cy="96" r="3.5" fill="#fff"/>
+            <g class="ly" text-anchor="middle"><text class="w" x="86" y="40" font-size="19" style="--i:0">kept</text><text class="w" x="236" y="32" font-size="19" style="--i:1">the</text><text class="w sung" x="246" y="164" font-size="20" style="--i:2">radio</text></g>
+          </svg></div>
+        <p><b>Web</b> A strand for every word, from the middle.</p>
+      </li>
+      <li class="tile">
+        <div class="pic" aria-hidden="true"><div class="scene mini"><i class="sun"></i><i class="sea"></i></div>
+          <svg viewBox="0 0 320 200">
+            <path class="wall" d="M34 40 L288 22 L288 152 L34 140 Z"/>
+            <g class="ly heavy" transform="matrix(1 -.07 0 1 0 0)"><text class="w" x="52" y="92" font-size="34" style="--i:0">KEPT THE</text><text class="w sung" x="52" y="134" font-size="40" style="--i:1">RADIO</text></g>
+            <g class="slam"><path d="M214 112 l20 -4M216 124 l26 -3M214 136 l18 -2"/></g>
+          </svg></div>
+        <p><b>Wall</b> Words slam onto a slowly turning wall.</p>
+      </li>
+      <li class="tile">
+        <div class="pic" aria-hidden="true"><div class="scene mini"><i class="sun"></i><i class="sea"></i></div>
+          <svg viewBox="0 0 320 200"><g class="ly" text-anchor="middle">
+            <text class="w faint" x="160" y="50" font-size="15" style="--i:0">kept</text>
+            <text class="w half" x="160" y="84" font-size="24" style="--i:1">the</text>
+            <text class="w sung" x="160" y="140" font-size="56" style="--i:2">radio</text></g></svg></div>
+        <p><b>Stack</b> Three words, the sung one largest.</p>
+      </li>
+      <li class="tile">
+        <div class="pic" aria-hidden="true"><div class="scene mini"><i class="sun"></i><i class="sea"></i></div>
+          <svg viewBox="0 0 320 200"><g class="code">
+            <text class="w" x="40" y="66" style="--i:0;opacity:.5"><tspan class="num" x="36" text-anchor="end">1</tspan><tspan x="46" class="a">we</tspan><tspan class="p">.</tspan>kept<tspan class="p">.</tspan><tspan class="b">the</tspan><tspan class="p">.</tspan>radio<tspan class="p">(</tspan><tspan class="c">low</tspan><tspan class="p">);</tspan></text>
+            <text class="w" x="40" y="96" style="--i:1;opacity:.75"><tspan class="num" x="36" text-anchor="end">2</tspan><tspan x="46" class="a">the</tspan><tspan class="p">.</tspan>city<tspan class="p">.</tspan><tspan class="b">burned</tspan><tspan class="p">(</tspan><tspan class="c">slow</tspan><tspan class="p">);</tspan></text>
+            <text class="w" x="40" y="126" style="--i:2"><tspan class="num" x="36" text-anchor="end">3</tspan><tspan x="46" class="a">in</tspan><tspan class="p">.</tspan>the<tspan class="p">.</tspan><tspan fill="#fff">rear</tspan><tspan class="cur">▌</tspan></text></g></svg></div>
+        <p><b>Code</b> The song typed out as a program.</p>
+      </li>
+      <li class="tile">
+        <div class="pic" aria-hidden="true"><div class="scene mini"><i class="sun"></i><i class="sea"></i></div>
+          <svg viewBox="0 0 320 200"><g class="chat">
+            <g class="w" style="--i:0"><rect class="them" x="40" y="34" width="164" height="30" rx="13"/><text x="54" y="54">we kept the radio low</text></g>
+            <g class="w" style="--i:1"><rect class="me" x="132" y="72" width="150" height="30" rx="13"/><text x="146" y="92">the city burned slow</text></g>
+            <g class="w" style="--i:2"><rect class="them" x="40" y="110" width="170" height="30" rx="13"/><text x="54" y="130">in the rear-view mirror</text></g></g></svg></div>
+        <p><b>Chat</b> Every line is a message.</p>
+      </li>
+    </ul>
+    <p class="fine note">Drawn here to show each style; the app draws them live, in the colours of each cover. Lyrics and songs on this page are made up.</p>
+  </section>
+
+  <!-- light -->
+  <section class="feature wrap" id="light" aria-labelledby="light-h">
+    <div class="text">
+      <p class="label">Light</p>
+      <h3 id="light-h">A light runs round the screen, to the beat.</h3>
+      <p>A soft glow in the cover's colours runs all round the screen's edge, with a brighter patch that travels through it. How bright, thick and fast it is follows the loudness: a faint patch in quiet parts, a band that swells on the beat when the music is full. It goes round the camera notch, too.</p>
+      <p>Without music, or with the Mac muted, there's no light at all and nothing is drawn.</p>
+    </div>
+    <div class="light-demo">
+      <fieldset class="seg">
+        <legend class="sr">Light mode</legend>
+        <input type="radio" name="mode" id="m-off" value="off"><label for="m-off">Off</label>
+        <input type="radio" name="mode" id="m-still" value="still"><label for="m-still">Still</label>
+        <input type="radio" name="mode" id="m-flow" value="flow"><label for="m-flow">Flow</label>
+        <input type="radio" name="mode" id="m-beat" value="beat" checked><label for="m-beat">Beat</label>
+      </fieldset>
+      <div class="demo" aria-hidden="true">
+        <div class="scene mini"><i class="sun"></i><i class="sea"></i><i class="smoke"></i><i class="grain"></i></div>
+        <p class="demo-ly">the city burned <span>slow</span></p>
+        <div class="edge"><i class="even"></i><i class="lap"></i></div>
+      </div>
+      <p class="mode-about" aria-live="polite"><span class="m-off">No light: only the cover and lyrics.</span><span class="m-still">A steady glow in the cover's colours.</span><span class="m-flow">Moves at its own pace, without listening.</span><span class="m-beat">Follows the music, swelling on the beat.</span></p>
+    </div>
+  </section>
+
+  <!-- full screen -->
+  <section class="wrap full" id="fullscreen" aria-labelledby="fs-h">
+    <div class="full-head">
+      <div>
+        <p class="label">Full Screen</p>
+        <h3 id="fs-h">The song, and nothing else.</h3>
+      </div>
+      <p>One click in the menu bar puts the song on a display of its own: the cover, big lyrics in the middle, the light round the edge and the notch, and three pieces of macOS glass along the bottom. They go after 2.5 seconds of stillness and come back when you move the mouse.</p>
+    </div>
+    <figure class="shot wide">
+      <img src="img/fullscreen-2000.webp" srcset="img/fullscreen-1200.webp 1200w, img/fullscreen-2000.webp 2000w" sizes="(max-width: 1200px) calc(100vw - 40px), 1160px" width="2000" height="1250" loading="lazy" decoding="async" alt="Full Screen: 'long after the' in big white letters over a dusk cover, the last word in coral; along the bottom, glass pieces with the song, playback controls and a progress line, and the lyric style with the way out">
+    </figure>
+    <ul class="keys" aria-label="Keys in Full Screen">
+      <li><kbd>Space</kbd>plays or pauses</li>
+      <li><kbd>←</kbd><kbd>→</kbd>skip</li>
+      <li><kbd>L</kbd>turns the lyrics on or off</li>
+      <li><kbd>Esc</kbd><kbd>F</kbd>leave</li>
+    </ul>
+  </section>
+
+  <!-- lock screen -->
+  <section class="feature wrap flip" id="lock" aria-labelledby="lock-h">
+    <div class="text">
+      <p class="label">Lock screen</p>
+      <h3 id="lock-h">Still playing when the Mac is locked.</h3>
+      <p>While your Mac is locked it shows the cover, the light, the lyrics, a clock and a small player. Touch the Mac and your picture and name appear; start typing and it opens over the usual password field.</p>
+      <p>It never takes the keyboard, and never changes your wallpaper settings.</p>
+    </div>
+    <div class="lock" aria-hidden="true">
+      <div class="scene mini"><i class="sun"></i><i class="sea"></i><i class="smoke"></i><i class="grain"></i></div>
+      <div class="clock"><span>Fri 12 Jun</span><b>9:41</b></div>
+      <p class="lock-ly">we kept the <span>radio</span> low</p>
+      <div class="player"><i class="art"></i><span><b>Low Sun</b>Harbour Lights</span>
+        <svg viewBox="0 0 64 16" fill="currentColor"><path d="M10 3v10L3 8zM17 3v10L10 8z" opacity=".9"/><path d="M28 3h3v10h-3zM35 3h3v10h-3z"/><path d="M46 3v10l7-5zM53 3v10l7-5z" opacity=".9"/></svg></div>
+      <div class="edge"><i class="even"></i></div>
+    </div>
+  </section>
+
+  <!-- in the menu bar, and what it costs -->
+  <section class="wrap bar" aria-labelledby="bar-h">
+    <figure class="panel">
+      <img src="img/panel-600.webp" width="300" height="546" loading="lazy" decoding="async" alt="Afterglow's menu-bar panel: its switch, the song playing with its cover and controls, Cover as wallpaper, Lyrics set to Path with its size, weight, animation, pace and sync, then Light, More, Full Screen and Quit">
+    </figure>
+    <div class="text">
+      <p class="label">In the menu bar</p>
+      <h3 id="bar-h">One small panel. Quiet when the music stops.</h3>
+      <p>Afterglow lives in the menu bar, as a small screen with a low sun in it. Its panel has the song that's playing, then a row each for the cover, the lyrics and the light, each folding open for the finer settings.</p>
+      <dl class="facts">
+        <div><dt>Costs nothing at rest</dt><dd>With nothing playing there are no frames and no timers, so it never wakes.</dd></div>
+        <div><dt>Smooth while it plays</dt><dd>Up to 120 frames a second, 60 on battery. A frame that would look the same isn't drawn again.</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <!-- privacy -->
+  <section class="wrap privacy" id="privacy" aria-labelledby="privacy-h">
+    <h2 id="privacy-h">What it sends, <em>and to whom.</em></h2>
+    <p class="sub">No account, no analytics, no cookies, no identifiers. Afterglow goes online for three things, and each has a switch in its panel.</p>
+    <div class="cards">
+      <div class="card"><h3>Covers, from Apple</h3><p>Each song's <b>title and artist</b> go to Apple's public search, and the sharp cover comes back.</p><p class="off">Off: <b>Sharp covers from Apple</b>, under Cover.</p></div>
+      <div class="card"><h3>Lyrics, from LRCLIB</h3><p>Each song's <b>title, artist, album and length</b> go to <a href="https://lrclib.net">lrclib.net</a>, a free community database of timed lyrics.</p><p class="off">Off: set <b>Lyrics</b> to Off.</p></div>
+      <div class="card"><h3>Updates, from GitHub</h3><p>It checks this project's latest <b>GitHub</b> release at launch and every 6 hours, sending nothing but its version.</p><p class="off">Off: <b>Check for updates automatically</b>, under More.</p></div>
+    </div>
+    <p class="nothing">Nothing else leaves your Mac.</p>
+    <div class="stays">
+      <h3>On your Mac only</h3>
+      <ul>
+        <li><b>The sound your Mac plays</b>, to find the beat (System Audio Recording Only). Never the microphone, and nothing is stored. Without it, everything works except the beat.</li>
+        <li><b>What's playing</b>: the title, artist and cover, from the Mac's Now Playing.</li>
+        <li><b>How long since the Mac was touched</b>, and nothing more, to know when to show the lock screen cover.</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- tidewall, as a guest in its own look -->
+  <section class="wrap" id="tidewall" aria-labelledby="tw-h">
+    <div class="tw">
+      <div class="tw-text">
+        <p class="tw-who"><img src="img/tidewall-icon-64.png" width="32" height="32" alt="" loading="lazy" decoding="async">Tidewall</p>
+        <h2 id="tw-h">Works with Tidewall.</h2>
+        <p><a href="https://tidewall.keshav-madhav.com">Tidewall</a> is a live wallpaper for Mac and Windows whose walls make room for your windows. Afterglow is its first add-on.</p>
+        <ul>
+          <li>Get Afterglow from Tidewall's Add-ons page, or install it on its own.</li>
+          <li>Tidewall starts it with itself and shows all its settings on Afterglow's page in Tidewall's Settings.</li>
+          <li>Tidewall's menu can carry Afterglow's controls, so you keep one icon in the menu bar.</li>
+          <li>With no music the wall shows as usual, with the light running over it. While a cover is up, Tidewall rests that screen.</li>
+        </ul>
+        <a class="tw-btn" href="https://tidewall.keshav-madhav.com">See Tidewall</a>
+      </div>
+      <figure class="tw-pic">
+        <img src="img/tidewall-inkmap-960.webp" width="960" height="600" loading="lazy" decoding="async" alt="Tidewall's Ink Map wall: a pen-and-ink archipelago where two windows have become islands">
+      </figure>
+    </div>
+  </section>
+
+  <!-- download -->
+  <section class="wrap get" id="get" aria-labelledby="get-h">
+    <div class="get-card">
+      <div class="scene mini" aria-hidden="true"><i class="sun"></i><i class="sea"></i><i class="smoke"></i><i class="grain"></i></div>
+      <div class="get-in">
+        <img class="get-ic" src="img/icon-256.png" width="96" height="96" alt="" loading="lazy" decoding="async">
+        <h2 id="get-h">Get Afterglow</h2>
+        <p>Free, for any Mac with Apple silicon on macOS 15 Sequoia or later. It keeps itself up to date.</p>
+        <a class="b1" href="https://github.com/Keshav-Madhav/afterglow/releases/latest">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M8 2v8.5M4.2 7 8 10.8 11.8 7M3 13.5h10"/></svg>
+          Download the latest release</a>
+        <p class="fine">Have Tidewall? Its Add-ons page gets Afterglow for you.</p>
+      </div>
+    </div>
+    <div class="steps">
+      <h3>The first time</h3>
+      <ol>
+        <li>Download <code>Afterglow-v….zip</code> from the <a href="https://github.com/Keshav-Madhav/afterglow/releases/latest">latest release</a> and unzip it.</li>
+        <li>Move <b>Afterglow</b> into your Applications folder and open it.</li>
+        <li>macOS says it can't check the app for malicious software, because Afterglow isn't signed with a paid Apple developer certificate. Open <b>System Settings ▸ Privacy &amp; Security</b>, scroll down, click <b>Open Anyway</b> and confirm. You only see this once.</li>
+        <li>Play music in any app. For the light to follow the beat, allow it to record the sound your Mac plays when macOS asks.</li>
+      </ol>
+      <h3>Or build it yourself</h3>
+      <p>In under a minute, with the Xcode command-line tools:</p>
+<pre><code>git clone https://github.com/Keshav-Madhav/afterglow.git
+cd afterglow
+./build.sh install</code></pre>
+    </div>
+  </section>
+
+  <!-- open source -->
+  <section class="wrap open" aria-labelledby="open-h">
+    <h2 id="open-h">Open source, <em>start to finish.</em></h2>
+    <p>Afterglow is free software under the GNU General Public License, version 3. Read every line of it, build it yourself, or help make it better.</p>
+    <div class="open-links">
+      <a class="b2" href="https://github.com/Keshav-Madhav/afterglow">
+        <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 .2a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.38l-.01-1.49c-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48l-.01 2.2c0 .21.15.46.55.38A8 8 0 0 0 8 .2Z"/></svg>
+        Keshav-Madhav/afterglow</a>
+      <a class="b2" href="https://github.com/Keshav-Madhav/afterglow/blob/main/CHANGELOG.md">What's new</a>
+      <a class="b2" href="https://github.com/Keshav-Madhav/afterglow/blob/main/CONTRIBUTING.md">Contributing</a>
+    </div>
+    <p class="fine credits">Timed lyrics come from <a href="https://lrclib.net">LRCLIB</a>, a free community database, and covers from Apple's public search.</p>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-in">
+    <p class="foot-mark"><img src="img/icon-64.png" width="28" height="28" alt="" loading="lazy" decoding="async">Afterglow</p>
+    <nav class="foot-links" aria-label="Elsewhere">
+      <a href="https://github.com/Keshav-Madhav/afterglow">Source on GitHub</a>
+      <a href="https://github.com/Keshav-Madhav/afterglow/releases">All releases</a>
+      <a href="https://tidewall.keshav-madhav.com">Tidewall</a>
+      <a href="https://github.com/Keshav-Madhav/afterglow/blob/main/LICENSE">GPL-3.0</a>
+    </nav>
+    <p class="fine">This site sets no cookies and runs no trackers or analytics. The songs, covers and lyrics on it are made up. Type: <a href="fonts/OFL-InstrumentSerif.txt">Instrument Serif</a>, <a href="fonts/OFL-InstrumentSans.txt">Instrument Sans</a> and <a href="fonts/OFL-JetBrainsMono.txt">JetBrains Mono</a>, each under the SIL Open Font License 1.1.</p>
+  </div>
+</footer>
+
+<script src="main.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+<defs>
+  <clipPath id="uclip"><path d="M383.41,100L640.59,100C722.19,100 763,103.98 799.79,112.14C854,129.79 894.21,170 911.86,224.21C920.02,261 924,301.81 924,383.41L924,640.59C924,722.19 920.02,763 911.86,799.79C894.21,854 854,894.21 799.79,911.86C763,920.02 722.19,924 640.59,924L383.41,924C301.81,924 261,920.02 224.21,911.86C170,894.21 129.79,854 112.14,799.79C103.98,763 100,722.19 100,640.59L100,383.41C100,301.81 103.98,261 112.14,224.21C129.79,170 170,129.79 224.21,112.14C261,103.98 301.81,100 383.41,100Z"/></clipPath>
+  <filter id="ushadow" x="-10%" y="-10%" width="120%" height="125%">
+    <feDropShadow dx="0" dy="10" stdDeviation="10" flood-color="#000" flood-opacity="0.32"/>
+  </filter>
+  <filter id="ub4" filterUnits="userSpaceOnUse" x="-200" y="-200" width="1424" height="1424"><feGaussianBlur stdDeviation="4"/></filter><filter id="ub8" filterUnits="userSpaceOnUse" x="-200" y="-200" width="1424" height="1424"><feGaussianBlur stdDeviation="8"/></filter><filter id="ub14" filterUnits="userSpaceOnUse" x="-200" y="-200" width="1424" height="1424"><feGaussianBlur stdDeviation="14"/></filter><filter id="ub24" filterUnits="userSpaceOnUse" x="-200" y="-200" width="1424" height="1424"><feGaussianBlur stdDeviation="24"/></filter><filter id="ub40" filterUnits="userSpaceOnUse" x="-200" y="-200" width="1424" height="1424"><feGaussianBlur stdDeviation="40"/></filter><filter id="ub70" filterUnits="userSpaceOnUse" x="-200" y="-200" width="1424" height="1424"><feGaussianBlur stdDeviation="70"/></filter>
+  <filter id="usmoke" x="0" y="0" width="1024" height="1024" filterUnits="userSpaceOnUse">
+    <feTurbulence type="fractalNoise" baseFrequency="0.0042 0.009" numOctaves="4" seed="11" result="n"/>
+    <feColorMatrix in="n" type="matrix" values="0 0 0 0 1  0 0 0 0 0.22  0 0 0 0 0.16  2.6 0 0 0 -1.15"/>
+    <feGaussianBlur stdDeviation="6"/>
+  </filter>
+  <linearGradient id="uglossEdge" x1="0" y1="100" x2="0" y2="924" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#fff" stop-opacity="0.34"/>
+    <stop offset="0.28" stop-color="#fff" stop-opacity="0.06"/>
+    <stop offset="0.75" stop-color="#fff" stop-opacity="0.02"/>
+    <stop offset="1" stop-color="#ff6a4a" stop-opacity="0.16"/>
+  </linearGradient>
+  <linearGradient id="uBg" x1="0" y1="100" x2="0" y2="924" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#1a0b08"/><stop offset="1" stop-color="#0b0605"/>
+  </linearGradient>
+  <linearGradient id="uSky" x1="0" y1="314" x2="0" y2="572.56" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#160806"/><stop offset=".55" stop-color="#4a120b"/><stop offset="1" stop-color="#b8391a"/>
+  </linearGradient>
+  <radialGradient id="uSun" cx="512" cy="572.56" r="165" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#fff0de"/><stop offset=".35" stop-color="#ffc48e"/><stop offset=".72" stop-color="#ff7a36"/><stop offset=".97" stop-color="#e0491e"/><stop offset="1" stop-color="#e0491e" stop-opacity="0"/>
+  </radialGradient>
+  <linearGradient id="uSea" x1="0" y1="572.56" x2="0" y2="718" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#3b100a"/><stop offset="1" stop-color="#140806"/>
+  </linearGradient>
+  <linearGradient id="uRing" x1="216" y1="718" x2="808" y2="314" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#d23a1c"/><stop offset=".55" stop-color="#ff5b2e"/><stop offset="1" stop-color="#ffb47c"/>
+  </linearGradient>
+  <clipPath id="uIn"><path d="M286,314H738A70,70 0 0 1 808,384V648A70,70 0 0 1 738,718H286A70,70 0 0 1 216,648V384A70,70 0 0 1 286,314Z"/></clipPath>
+  <clipPath id="uAbove"><rect x="0" y="0" width="1024" height="572.56"/></clipPath></defs>
+<g filter="url(#ushadow)"><path d="M383.41,100L640.59,100C722.19,100 763,103.98 799.79,112.14C854,129.79 894.21,170 911.86,224.21C920.02,261 924,301.81 924,383.41L924,640.59C924,722.19 920.02,763 911.86,799.79C894.21,854 854,894.21 799.79,911.86C763,920.02 722.19,924 640.59,924L383.41,924C301.81,924 261,920.02 224.21,911.86C170,894.21 129.79,854 112.14,799.79C103.98,763 100,722.19 100,640.59L100,383.41C100,301.81 103.98,261 112.14,224.21C129.79,170 170,129.79 224.21,112.14C261,103.98 301.81,100 383.41,100Z" fill="#060304"/></g>
+<g clip-path="url(#uclip)">
+  <rect x="100" y="100" width="824" height="824" fill="url(#uBg)"/>
+  <path d="M286,314H738A70,70 0 0 1 808,384V648A70,70 0 0 1 738,718H286A70,70 0 0 1 216,648V384A70,70 0 0 1 286,314Z" fill="none" stroke="#c8321a" stroke-width="97.28" filter="url(#ub24)" opacity=".45"/>
+  <path d="M286,314H738A70,70 0 0 1 808,384V648A70,70 0 0 1 738,718H286A70,70 0 0 1 216,648V384A70,70 0 0 1 286,314Z" fill="url(#uSky)"/>
+  <g clip-path="url(#uIn)">
+    <circle cx="512" cy="572.56" r="235" fill="#ff5b2e" filter="url(#ub40)" opacity=".4" clip-path="url(#uAbove)"/>
+    <circle cx="512" cy="572.56" r="165" fill="url(#uSun)" clip-path="url(#uAbove)"/>
+    <rect x="216" y="572.56" width="592" height="145.44000000000005" fill="url(#uSea)"/>
+    <rect x="362" y="623.76" width="300" height="35.2" rx="17.6" fill="#ff8a4a" opacity=".55"/>
+  </g>
+  <path d="M286,314H738A70,70 0 0 1 808,384V648A70,70 0 0 1 738,718H286A70,70 0 0 1 216,648V384A70,70 0 0 1 286,314Z" fill="none" stroke="#ff5b2e" stroke-width="91.2" filter="url(#ub14)" opacity=".45"/>
+  <path d="M286,314H738A70,70 0 0 1 808,384V648A70,70 0 0 1 738,718H286A70,70 0 0 1 216,648V384A70,70 0 0 1 286,314Z" fill="none" stroke="url(#uRing)" stroke-width="60.8"/>
+  <path d="M286,314H738A70,70 0 0 1 808,384V648A70,70 0 0 1 738,718H286A70,70 0 0 1 216,648V384A70,70 0 0 1 286,314Z" fill="none" stroke="#ffd2a8" stroke-width="33.44" pathLength="1000" stroke-dasharray="150 2000" stroke-dashoffset="-200" stroke-linecap="round" opacity=".9"/>
+  <path d="M383.41,100L640.59,100C722.19,100 763,103.98 799.79,112.14C854,129.79 894.21,170 911.86,224.21C920.02,261 924,301.81 924,383.41L924,640.59C924,722.19 920.02,763 911.86,799.79C894.21,854 854,894.21 799.79,911.86C763,920.02 722.19,924 640.59,924L383.41,924C301.81,924 261,920.02 224.21,911.86C170,894.21 129.79,854 112.14,799.79C103.98,763 100,722.19 100,640.59L100,383.41C100,301.81 103.98,261 112.14,224.21C129.79,170 170,129.79 224.21,112.14C261,103.98 301.81,100 383.41,100Z" fill="none" stroke="url(#uglossEdge)" stroke-width="5"/>
+</g>
+</svg>
