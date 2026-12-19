@@ -78,6 +78,7 @@ enum Check {
             case "update": return try update(args.count > 2 ? args[2] : nil)
             case "fullscreen": return try fullscreen()
             case "colours": return colours()
+            case "nowplaying": return nowplaying()
             case "fullscreen-shots": try fullscreenShots(args.count > 2 ? args[2] : "fullscreen")
             default: print("render | film | panel | buttons | settings | beats | song | notch | align | clicks | words | position | songs | lock | cover | sound | lettering | move | addon | shots | update | manifest | preview | fullscreen | fullscreen-shots | colours"); return 2
             }
@@ -1590,6 +1591,31 @@ enum Check {
         let labs = [p.a, p.b].map(OK.lab).sorted { $0.x > $1.x }
         func color(_ l: SIMD3<Float>, _ least: Float, _ grey: SIMD3<Float>) -> SIMD3<Float> { hypot(l.y, l.z) < 0.03 ? grey : OK.light(l, lightness: max(least, l.x)) }
         return (color(labs[0], 0.80, SIMD3(1, 0.86, 0.45)), color(labs[1], 0.66, SIMD3(0.66, 0.70, 0.78)))
+    }
+
+    /// The helper's lines, decoded as NowPlaying reads them: a flag written as true/false or as a number (1.2.0's helper
+    /// boxed canSeek as the number 1 and every line was dropped), a field of the wrong type, and the line as the helper
+    /// writes it now, through NSJSONSerialization. None may be lost.
+    private static func nowplaying() -> Int32 {
+        var fails = 0
+        func say(_ ok: Bool, _ what: String) { print(ok ? "PASS " : "FAIL ", what); if !ok { fails += 1 } }
+        func line(_ s: String) -> NowPlaying.Line? { NowPlaying.Line.read(Data(s.utf8)) }
+        let base = #""title":"Song","artist":"Someone","playing":true,"length":213,"at":12.5,"when":0,"rate":1"#
+        let asBool = line("{\(base),\"canSeek\":true}"), asNumber = line("{\(base),\"canSeek\":1}")
+        say(asBool?.canSeek == true && asBool?.title == "Song", "canSeek as true: the line is read")
+        say(asNumber?.canSeek == true && asNumber?.title == "Song", "canSeek as the number 1: the line is still read")
+        say(line("{\(base)}")?.canSeek == nil, "no canSeek: the line is read, the flag unknown")
+        let odd = line(#"{"title":42,"artist":"Someone","playing":1,"length":213.0,"at":"soon"}"#)
+        say(odd?.artist == "Someone" && odd?.title == nil && odd?.playing == true && odd?.length == 213 && odd?.at == nil,
+            "fields of the wrong type are skipped one by one, not the line")
+        // as the helper writes it (an Objective-C BOOL boxes as a JSON boolean; a bare comparison as a number)
+        for (what, flag) in [("a BOOL", NSNumber(value: true)), ("a number", NSNumber(value: 1))] {
+            let data = try? JSONSerialization.data(withJSONObject: ["title": "Song", "playing": NSNumber(value: true), "canSeek": flag],
+                                                   options: .sortedKeys)
+            say(data.flatMap { NowPlaying.Line.read($0) }?.canSeek == true, "a line serialized with canSeek as \(what) is read")
+        }
+        print(fails == 0 ? "now playing: every line is read" : "now playing: \(fails) failed")
+        return fails == 0 ? 0 : 1
     }
 
     private static func colours() -> Int32 {

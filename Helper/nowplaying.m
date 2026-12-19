@@ -46,7 +46,9 @@ static void emit(NSDictionary *info, BOOL playing, NSString *app) {
         @"rate": @([info[@"kMRMediaRemoteNowPlayingInfoPlaybackRate"] doubleValue]),
         @"length": @((NSInteger)[info[@"kMRMediaRemoteNowPlayingInfoDuration"] doubleValue]),
         // Whether "seek" can be passed on at all (whether the player honours it, nothing here says).
-        @"canSeek": @(seekTo != NULL),
+        // (BOOL, not the C comparison: that boxes as the number 1, which JSON writes as 1, not true, and the app's
+        // decoder dropped every line for it; Afterglow 1.2.0 saw nothing playing)
+        @"canSeek": @((BOOL)(seekTo != NULL)),
     } mutableCopy];
     NSData *head = [NSJSONSerialization dataWithJSONObject:out options:NSJSONWritingSortedKeys error:nil];
     NSString *line = [[NSString alloc] initWithData:head encoding:NSUTF8StringEncoding];

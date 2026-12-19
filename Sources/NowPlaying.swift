@@ -88,12 +88,28 @@ final class NowPlaying {
         }
     }
 
-    private struct Line: Decodable {
+    /// One line from the helper. Each field is read on its own, and a flag may come as true/false or as a number: one odd
+    /// field must never cost the whole line (1.2.0's helper wrote canSeek as 1, the strict decoder threw, and every line
+    /// was dropped: nothing ever played).
+    struct Line: Decodable {
         var title, artist, album, app, artKey: String?
         var playing, canSeek: Bool?
         var length: Int?
         var at, when, rate: Double?
         var art: Data?
+        private enum K: String, CodingKey { case title, artist, album, app, artKey, playing, canSeek, length, at, when, rate, art }
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: K.self)
+            func text(_ k: K) -> String? { try? c.decodeIfPresent(String.self, forKey: k) }
+            func number(_ k: K) -> Double? { try? c.decodeIfPresent(Double.self, forKey: k) }
+            func flag(_ k: K) -> Bool? { (try? c.decodeIfPresent(Bool.self, forKey: k)) ?? number(k).map { $0 != 0 } }
+            title = text(.title); artist = text(.artist); album = text(.album); app = text(.app); artKey = text(.artKey)
+            playing = flag(.playing); canSeek = flag(.canSeek)
+            length = number(.length).map { Int($0) }
+            at = number(.at); when = number(.when); rate = number(.rate)
+            art = try? c.decodeIfPresent(Data.self, forKey: .art)
+        }
+        static func read(_ data: Data) -> Line? { try? JSONDecoder().decode(Line.self, from: data) }
     }
 
     private func take(_ data: Data) {
@@ -101,7 +117,7 @@ final class NowPlaying {
         while let end = pending.firstIndex(of: 10) {
             let line = pending[pending.startIndex..<end]
             pending = Data(pending[pending.index(after: end)...])
-            guard let l = try? JSONDecoder().decode(Line.self, from: Data(line)) else { continue }
+            guard let l = Line.read(Data(line)) else { continue }
             failures = 0
             onChange?(Track(title: l.title ?? "", artist: l.artist ?? "", album: l.album ?? "", app: l.app ?? "",
                             artKey: l.artKey ?? "", playing: l.playing ?? false, length: l.length ?? 0,

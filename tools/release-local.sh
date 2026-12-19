@@ -32,7 +32,7 @@ out=$(./build.sh 2>&1) || { echo "$out"; echo "✗ the build failed"; exit 1; }
 ! grep -q "warning:" <<<"$out" || { grep "warning:" <<<"$out"; echo "✗ the build has warnings"; exit 1; }
 a=build/Afterglow.app/Contents/MacOS/Afterglow work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-for c in manifest move words songs addon; do
+for c in manifest move words songs addon nowplaying; do
   "$a" --check "$c" >"$work/log" 2>&1 || { cat "$work/log"; echo "✗ --check $c failed: no release"; exit 1; }
 done
 tools/update-test.sh >"$work/log" 2>&1 || { cat "$work/log"; echo "✗ the update test failed: no release"; exit 1; }
