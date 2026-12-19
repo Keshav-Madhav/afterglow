@@ -2,6 +2,12 @@
 
 Each release's section is its notes on GitHub and in the update itself (`tools/release.sh` needs one).
 
+## [1.2.1]
+
+- **Fixed: Afterglow 1.2.0 never saw what was playing,** so no cover, lyrics or light appeared for any song. The part
+  that reads what's playing wrote one detail in a form the app rejected, and the app then ignored everything it said.
+  It writes it correctly again, and the app now reads each detail on its own, so one odd detail can never hide a song.
+
 ## [1.2.0]
 
 - **Full Screen.** The song on one display and nothing else: its cover as the desktop draws it, big lyrics, the light
