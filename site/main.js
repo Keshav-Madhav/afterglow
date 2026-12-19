@@ -4,5 +4,5 @@ if ('IntersectionObserver' in window) {
   const io = new IntersectionObserver(entries => {
     for (const e of entries) e.target.classList.toggle('paused', !e.isIntersecting);
   }, { rootMargin: '80px' });
-  for (const el of document.querySelectorAll('.hero, .demo, .lock, .get-card')) io.observe(el);
+  for (const el of document.querySelectorAll('.hero, .demo, .lock-band, .get-card')) io.observe(el);
 }

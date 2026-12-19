@@ -61,8 +61,12 @@ pub=$(sed -n 's/.*static let publicKey = "\([^"]*\)".*/\1/p' Sources/Update.swif
 swift tools/update-sign.swift verify "$work/$z" "$work/update.json" "$pub" >/dev/null || { echo "✗ update.json doesn't verify"; exit 1; }
 echo "✓ update.json signed and verified"
 
+# Afterglow.zip: the same zip under a name that never changes, so releases/latest/download/Afterglow.zip (the website's
+# Download buttons) always gets the newest. update.json and the updater keep using the versioned name.
+cp "$work/$z" "$work/Afterglow.zip"
+
 # publish: a draft with its files, then out (the tag is made as it goes out, at this commit)
-gh release create "v$v" "$work/$z" "$work/update.json" -R "$REPO" --draft --target "$(git rev-parse HEAD)" \
+gh release create "v$v" "$work/$z" "$work/Afterglow.zip" "$work/update.json" -R "$REPO" --draft --target "$(git rev-parse HEAD)" \
   --title "Afterglow $v" --notes-file "$work/notes.md" >/dev/null
 gh release edit "v$v" -R "$REPO" --draft=false --latest >/dev/null
 git fetch -q origin --tags

@@ -135,5 +135,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" "Afterglow-${GITHUB_REF_NAME}.zip" update.json -R "$GITHUB_REPOSITORY" \
+          # Afterglow.zip: the same zip under a name that never changes, so releases/latest/download/Afterglow.zip (the
+          # website's Download buttons) always gets the newest. update.json and the updater keep using the versioned name.
+          cp "Afterglow-${GITHUB_REF_NAME}.zip" Afterglow.zip
+          gh release create "$GITHUB_REF_NAME" "Afterglow-${GITHUB_REF_NAME}.zip" Afterglow.zip update.json -R "$GITHUB_REPOSITORY" \
             --title "Afterglow ${GITHUB_REF_NAME#v}" --notes-file notes.md --verify-tag

@@ -35,7 +35,8 @@ import SwiftUI
 /// a development build) it also fetches, checks and stages a test release, rejects tampered ones, and runs the install
 /// helper's swap and roll-back on copies in `folder`. It never installs or opens anything.
 /// `Afterglow --check preview <out.jpg> [album]` draws the picture Tidewall's catalogue shows (Resources/Preview.jpg): a made
-/// cover (no real artwork), an invented lyric line and the light, on a desktop.
+/// cover (no real artwork), an invented lyric line and the light, on a desktop. `-previewScale 2` writes it at twice the
+/// size (the website's picture), `-previewStyle` picks the lyrics' style and `-previewAt` the moment (6.2 s: into the second line).
 /// `Afterglow --check move` moves made-up settings between two scratch domains as 1.1 moves them from local.afterglow.
 /// `Afterglow --check colours` makes test covers here (grey, washed-out dark, vivid red, deep blue, warm brown, two made
 /// ones) and checks the lyrics' colours: a grey cover gets white words and no hue, every other one only hues it has.
@@ -44,7 +45,8 @@ import SwiftUI
 /// keys, a seek, and leaving it (the desktop draws again). It never takes the keyboard or hides your pointer.
 /// `Afterglow --check fullscreen-shots <folder>` draws Full Screen at 2560×1600 with the real renderer (a made cover, an
 /// invented song and lines), controls shown and gone, on a dark and a light cover, and with nothing playing, and the lyric
-/// colours' before-and-after strip (`-strip NO`: without): JPEGs and an index.html beside them.
+/// colours' before-and-after strip (`-strip NO`: without): JPEGs and an index.html beside them. `-shotAlbum <name>` makes
+/// the dark cover for that (invented) album instead of the darkest of the usual few.
 /// The offline checks keep their settings in a scratch domain (`app.afterglow.check`), never in yours.
 enum Check {
     static func run(_ args: [String]) -> Int32 {
@@ -1111,17 +1113,19 @@ enum Check {
             state.song = song.name
             (state.accent, state.second) = LyricsColor.pick(made.palette)
             state.plain = LyricsColor.plain(made.palette)
-            state.clock = { 6.2 }
-            state.update(at: 6.2, active: true)
+            let at = UserDefaults.standard.object(forKey: "previewAt") == nil ? 6.2 : UserDefaults.standard.double(forKey: "previewAt")
+            state.clock = { at }
+            state.update(at: at, active: true)
             let ir = ImageRenderer(content: LyricsView(state: state, size: size).frame(width: size.width, height: size.height))
             ir.scale = CGFloat(scale)
             ir.isOpaque = false
             return ir.cgImage
         }
-        // together, under a menu bar, at the catalogue's size
-        let all = CGRect(origin: .zero, size: size)
-        let c = CGContext(data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8, bytesPerRow: 0,
+        // together, under a menu bar, at the catalogue's size (or -previewScale times it)
+        let all = CGRect(origin: .zero, size: size), out2 = CGFloat(max(1, min(scale, UserDefaults.standard.integer(forKey: "previewScale"))))
+        let c = CGContext(data: nil, width: Int(size.width * out2), height: Int(size.height * out2), bitsPerComponent: 8, bytesPerRow: 0,
                           space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        c.scaleBy(x: out2, y: out2)
         c.interpolationQuality = .high
         c.draw(frame, in: all)
         if let lyrics { c.draw(lyrics, in: all) }
@@ -1149,8 +1153,8 @@ enum Check {
             guard CGImageDestinationFinalize(dest) else { throw Failure("can't write \(out)") }
             bytes = (try? FileManager.default.attributesOfItem(atPath: out)[.size] as? Int) ?? 0
             quality -= 0.06
-        } while bytes >= 290_000 && quality > 0.4
-        print("drew \(out): \(Int(size.width))×\(Int(size.height)), \(bytes / 1000) KB, \(style.rawValue), album \(song.album)")
+        } while bytes >= 290_000 * Int(out2 * out2) && quality > 0.4
+        print("drew \(out): \(Int(size.width * out2))×\(Int(size.height * out2)), \(bytes / 1000) KB, \(style.rawValue), album \(song.album)")
     }
 
     /// Full Screen, far outside every display: see the header.
@@ -1455,7 +1459,10 @@ enum Check {
         (s.lyricsStyle, s.lyricsSize, s.lyricsWeight, s.lyricsMotion, s.lyrics) = (LyricsStyle(rawValue: UserDefaults.standard.string(forKey: "shotStyle") ?? "") ?? .words, 1, .bold, .lively, true)
         let now = Date().timeIntervalSince1970
         let darkArtist = "The Quiet Coast", lightArtist = "Marigold Avenue"
-        let dark = album(darkArtist, lightest: false), light = album(lightArtist, lightest: true)
+        let dark = UserDefaults.standard.string(forKey: "shotAlbum").flatMap { a in
+            MadeCover.make(for: Track(title: "x", artist: darkArtist, album: a)).map { (name: a, data: $0, light: luminance($0)) }
+        } ?? album(darkArtist, lightest: false)
+        let light = album(lightArtist, lightest: true)
         // MadeCover only makes dusks, so for a light cover (white is common on real ones, and the hard case for white
         // controls) the lightest one is lightened by 2 EV: still made here, still no real artwork
         guard let raw = CIImage(data: light.data), let pale = CIContext().createCGImage(raw.applyingFilter("CIExposureAdjust", parameters: ["inputEV": 2.0])

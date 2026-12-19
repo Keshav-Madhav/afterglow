@@ -17,10 +17,13 @@ nothing is drawn; a few seconds later your normal wallpaper is back. Up to 120 f
 
 ## Get it
 
-You need an Apple Silicon Mac with macOS 15 or later. Download `Afterglow-v….zip` from the
+You need an Apple Silicon Mac with macOS 15 or later. Download
+[Afterglow.zip](https://github.com/Keshav-Madhav/afterglow/releases/latest/download/Afterglow.zip) from the
 [latest release](https://github.com/Keshav-Madhav/afterglow/releases/latest), unzip it, move Afterglow to your
-Applications folder and open it (the first time, Control-click it and choose Open: it isn't notarized). From then on it
-keeps itself up to date. With [Tidewall](https://tidewall.keshav-madhav.com) installed, its Add-ons page gets it for you.
+Applications folder and open it. The first time, macOS says it can't check the app for malicious software, because
+Afterglow isn't signed with a paid Apple developer certificate: open **System Settings ▸ Privacy & Security**, scroll
+down, click **Open Anyway** and enter your password. You only see this once; from then on it keeps itself up to date.
+With [Tidewall](https://tidewall.keshav-madhav.com) installed, its Add-ons page gets it for you.
 
 Or build it from source, which takes under a minute, with the Xcode command-line tools (`xcode-select --install`):
 
@@ -79,7 +82,7 @@ comes back the moment Tidewall quits. Tidewall can also open Full Screen (the ac
 and Tidewall's `docs/ADDONS.md`; they carry only settings, never what's playing.
 
 Afterglow draws just above Tidewall's wall and below
-your icons, so without music the wall shows as usual and the light runs over it. While a cover is fully up it hides
+your icons, so without music the wall shows as usual. While a cover is fully up it hides
 the wall, and says so: the distributed notification `app.afterglow.covers` carries the hidden screens' display ids
 (`displays`, empty when none) and how many seconds that holds (`for`; renewed every 10 s). Tidewall (from its next
 version) rests those screens as if behind a full-screen app, and is drawing again before the cover has faded. Only display ids are sent.
