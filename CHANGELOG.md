@@ -2,6 +2,15 @@
 
 Each release's section is its notes on GitHub and in the update itself (`tools/release.sh` needs one).
 
+## [1.2.2]
+
+- **Fixed: the light no longer disappears after a pause, a sleep, a lock or a change of speakers.** With the light on
+  Beat, it could go out for good while music played, until Afterglow was started again: stopping the part that listens
+  could leave it stuck. It can't get stuck any more, it listens again when the Mac wakes or unlocks, and it keeps trying
+  for as long as a song plays (less and less often, every 30 s at most).
+- While it can't hear the music, or the song goes silent, the light doesn't go out: it moves at its own pace, as Flow
+  does, and eases back into the beat as soon as it hears it. With nothing playing there is still no light at all.
+
 ## [1.2.1]
 
 - **Fixed: Afterglow 1.2.0 never saw what was playing,** so no cover, lyrics or light appeared for any song. The part
