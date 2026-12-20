@@ -43,7 +43,8 @@ final class Scene: ObservableObject {
     private var lastPlayed = -1e9
     private var opening: Float = 0, openingWide: Float = 0      // lock screen: how far the password field is uncovered
     private var typingSince: Double?
-    private var retries = 0, lastRetry = 0.0
+    private var retries = 0, lastRetry = 0.0                  // the tap, tried again while it can't hear
+    private var listening: Float = 0                          // Beat: the light follows what it hears (1), or its own pace as Flow (0)
     private let loader: ArtworkLoader
     var frames = 0                                 // drawn so far, for --trace
     var gpu = Atomic(0.0)                          // seconds the GPU spent drawing, for --trace
@@ -78,7 +79,29 @@ final class Scene: ObservableObject {
             speakerRead = 0
             if track.playing { changed() }
         }
+        // A sleep or a lock can leave the tap deaf (a change of speakers reopens it by itself: AudioTap.watchOutput).
+        for name in [NSWorkspace.didWakeNotification, NSWorkspace.screensDidWakeNotification] {
+            NSWorkspace.shared.notificationCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in self?.listenAgain() }
+        }
+        DistributedNotificationCenter.default().addObserver(forName: .init("com.apple.screenIsUnlocked"), object: nil, queue: .main) { [weak self] _ in
+            self?.listenAgain()
+        }
     }
+
+    /// Back from a sleep or a lock: a tap that isn't hearing opens again now (if it's listening at all), and tries again
+    /// from the start. One that hears is left alone (a new one would learn the music's loudness again: a pulse too many),
+    /// and so is a second call within a second (a wake comes with a screens-wake and maybe an unlock). A tap that went deaf
+    /// can't go on hearing for over 3 s, and is tried again 2 s later.
+    private func listenAgain() {
+        let now = max(last, CACurrentMediaTime())                       // (the scene's clock rests while nothing draws)
+        guard audio.state != .hearing, now - listenedAgain > 1 else { return }
+        listenedAgain = now
+        (retries, lastRetry) = (0, now)
+        audio.restart()
+    }
+    private var listenedAgain = -1e9
+    /// How long a tap that can't hear waits before it's tried again, after `tried` tries: 2 s, 4 s, 8 s, 16 s, then 30 s.
+    private static func retryWait(_ tried: Int) -> Double { min(30, 2 * pow(2, Double(min(tried, 4)))) }
 
     // MARK: input
 
@@ -370,21 +393,32 @@ final class Scene: ObservableObject {
             // (for testing: -testSpeaker 1 stands in for the Mac's volume, so a muted Mac can be measured with its light)
             speaker = Scene.testSpeaker ?? SystemVolume.loudness
         }
-        var on = settings.motion != .off && track.playing && speaker > 0.02
-        var v: Float = 0.45, b: Float = 0, full: Float = 0.3                // what it looks like when it can't hear
+        let on = settings.motion != .off && track.playing && speaker > 0.02
+        var v: Float = 0.45, b: Float = 0, full: Float = 0.3                // what it looks like when it can't hear (Flow)
         let react = Float(settings.reactivity)
         if settings.motion == .music, track.playing {
-            if audio.state == .hearing {
-                let f = audio.frame(at: now)
-                (v, b, full) = (f.volume, f.bass * (0.3 + 1.1 * react), f.full)
-                if f.volume > 0.004 { lastSound = now }
-                on = on && now - lastSound < 1.5                        // a breath between notes is not silence
-                for beat in audio.takeBeats(at: now) { beatsHeard += 1; swell.push(beat.strength * (0.25 + 1.1 * react) * (0.2 + 0.8 * band.value) * speaker) }
-            } else {
-                // Permission given while running only counts for a new tap, so try again a few times.
-                if audio.state == .silent, retries < 8, now - lastRetry > 8 { retries += 1; lastRetry = now; audio.restart() }
+            let state = audio.state, f = state == .hearing ? audio.frame(at: now) : AudioFrame()
+            if f.volume > 0.004 { lastSound = now }
+            // Nothing heard for a moment (a deaf tap, or a silent stretch): the light doesn't go out, it goes on at its own
+            // pace as Flow's does, and takes the music up again as soon as it's heard. Either way in a crossfade.
+            ease(&listening, now - lastSound < 2 ? 1 : 0, 0.8)
+            let k = smooth(listening)
+            (v, b, full) = (v + (f.volume - v) * k, f.bass * (0.3 + 1.1 * react) * k, full + (f.full - full) * k)
+            switch state {
+            case .hearing:
+                (retries, lastRetry) = (0, now)
+                for beat in audio.takeBeats(at: now) { beatsHeard += 1; swell.push(beat.strength * (0.25 + 1.1 * react) * (0.2 + 0.8 * band.value) * speaker * k) }
+            case .off: lastRetry = now                                      // (being opened)
+            case .starting: break
+            case .quiet, .silent, .failed:
+                // A tap can go deaf, and permission given while running only counts for a new one: for as long as the
+                // song plays it's tried again, less and less often.
+                if now - lastRetry > Scene.retryWait(retries) { retries += 1; lastRetry = now; audio.restart() }
             }
-        } else if settings.motion == .still { (v, full) = (0.5, 0.5) }
+        } else {
+            ease(&listening, 0, 0.8)                                    // (so Beat always starts as Flow, and crossfades in)
+            if settings.motion == .still { (v, full) = (0.5, 0.5) }
+        }
         v *= 0.5 + 0.5 * speaker
 
         let still = settings.motion == .still || settings.motion == .off
@@ -449,11 +483,11 @@ final class Scene: ObservableObject {
 
     /// One line of internal state, for `-trace <file>`.
     var snapshot: String {
-        String(format: "%.3f\t%@\t%@\t%d\t%d\t%.2f\t%.2f\t%.3f\t%.3f\t%.3f\t%d\t%@\t%d\t%d\t%@\t%@\t%.2f\t%.4f\t%.2f\t%.3f\t%.3f\t%d\t%.3f\t%@", CACurrentMediaTime(), track.title, String(coverName.prefix { $0 != "\n" }),
+        String(format: "%.3f\t%@\t%@\t%d\t%d\t%.2f\t%.2f\t%.3f\t%.3f\t%.3f\t%d\t%@\t%d\t%d\t%@\t%@\t%.2f\t%.4f\t%.2f\t%.3f\t%.3f\t%d\t%.3f\t%@\t%d", CACurrentMediaTime(), track.title, String(coverName.prefix { $0 != "\n" }),
                track.playing ? 1 : 0, titleVisible ? 1 : 0, coverAlpha, mix, band.value, volume.value, light.value, Int(head * 1000), "\(audio.state)", frames,
                finder.requests, coverKey.hasPrefix("https") ? "apple \(fromApple?.pixels ?? 0)" : coverKey.hasPrefix("made:") ? "made" : "player \(fromPlayer?.pixels ?? 0)\(sharpened == coverKey && !sharpened.isEmpty ? " sharpened" : "")",
                words.lyrics == nil ? (lyricsAsked ? "lyrics none" : "lyrics not asked") : "lyrics \(words.showing ? "showing" : "waiting") card \(words.card) word \(words.word)", position, gpu.value,
-               speaker, bass.value, swell.value, beatsHeard, audio.delay, words.seenBy)
+               speaker, bass.value, swell.value, beatsHeard, audio.delay, words.seenBy, audio.restarts)
     }
 
     private func smooth(_ x: Float) -> Float { x * x * (3 - 2 * x) }

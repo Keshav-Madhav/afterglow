@@ -24,11 +24,11 @@ out=$(./build.sh 2>&1) || { echo "$out"; echo "✗ the build failed"; exit 1; }
 echo "✓ builds"
 a=build/Afterglow.app/Contents/MacOS/Afterglow log=$(mktemp)
 trap 'rm -f "$log"' EXIT
-for c in manifest move words songs addon nowplaying; do       # (addon starts a test copy, switched off: its icon shows for moments)
+for c in manifest move words songs addon nowplaying light; do       # (addon starts a test copy, switched off: its icon shows for moments)
   "$a" --check "$c" >"$log" 2>&1 || { cat "$log"; echo "✗ --check $c failed: no release"; exit 1; }
 done
 tools/update-test.sh >"$log" 2>&1 || { cat "$log"; echo "✗ the update test failed: no release"; exit 1; }
-echo "✓ checks pass (manifest, settings move, words, songs, Tidewall contract, updates)"
+echo "✓ checks pass (manifest, settings move, words, songs, Tidewall contract, now playing, the light, updates)"
 if [ "$v" != "$cur" ]; then
   echo "$v" > VERSION
   git add VERSION && git commit -q -m "Release $v"

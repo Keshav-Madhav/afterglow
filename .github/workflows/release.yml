@@ -74,7 +74,7 @@ jobs:
           RELEASE=1 SIGN_ID="$SIGN_SHA1" SIGN_KEYCHAIN="$AFTERGLOW_SIGN_KEYCHAIN" ./build.sh 2>&1 | tee build.log
           ! grep -q "warning:" build.log || { echo "::error::the build has warnings"; exit 1; }
           a=build/Afterglow.app/Contents/MacOS/Afterglow
-          for c in manifest update move words songs; do "$a" --check "$c" || { echo "::error::--check $c failed"; exit 1; }; done
+          for c in manifest update move words songs light; do "$a" --check "$c" || { echo "::error::--check $c failed"; exit 1; }; done
       - name: Unload the signing certificate
         if: always()
         run: '[ -z "${AFTERGLOW_SIGN_KEYCHAIN:-}" ] || security delete-keychain "$AFTERGLOW_SIGN_KEYCHAIN" || true'

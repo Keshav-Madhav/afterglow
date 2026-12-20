@@ -43,6 +43,12 @@ import SwiftUI
 /// `Afterglow --check fullscreen` opens Full Screen far outside every display, with an invented song: the window, the
 /// desktop under it resting, the controls and pointer going after 2.5 s of stillness and coming back with the mouse, its
 /// keys, a seek, and leaving it (the desktop draws again). It never takes the keyboard or hides your pointer.
+/// `Afterglow --check light` runs the light on made-up time with a tap that hears, goes deaf while still saying it hears
+/// (as after a sleep on 2026-12-20), fails, and hears again: in Beat it never goes out while a song plays, a tap that
+/// can't hear is tried again for as long as it plays (2 s, 4 s, 8 s … then every 30 s), and after a wake at once, the
+/// light moves between Flow's pace and the music in a crossfade, and nothing lights up with nothing playing.
+/// `Afterglow --check tap` opens this Mac's real audio tap (no sound needed, nothing is kept) and stops, starts and
+/// reopens it 200 times at random moments, while sound comes in: its queue must always answer (1.2.1's could hang for good, 2026-12-20).
 /// `Afterglow --check fullscreen-shots <folder>` draws Full Screen at 2560×1600 with the real renderer (a made cover, an
 /// invented song and lines), controls shown and gone, on a dark and a light cover, and with nothing playing, and the lyric
 /// colours' before-and-after strip (`-strip NO`: without): JPEGs and an index.html beside them. `-shotAlbum <name>` makes
@@ -79,8 +85,10 @@ enum Check {
             case "fullscreen": return try fullscreen()
             case "colours": return colours()
             case "nowplaying": return nowplaying()
+            case "light": return try light()
+            case "tap": return tap()
             case "fullscreen-shots": try fullscreenShots(args.count > 2 ? args[2] : "fullscreen")
-            default: print("render | film | panel | buttons | settings | beats | song | notch | align | clicks | words | position | songs | lock | cover | sound | lettering | move | addon | shots | update | manifest | preview | fullscreen | fullscreen-shots | colours"); return 2
+            default: print("render | film | panel | buttons | settings | beats | song | notch | align | clicks | words | position | songs | lock | cover | sound | lettering | move | addon | shots | update | manifest | preview | fullscreen | fullscreen-shots | colours | nowplaying | light | tap"); return 2
             }
             return 0
         } catch { print("failed: \(error)"); return 1 }
@@ -592,6 +600,15 @@ enum Check {
         precondition(id != "afterglow")
         UserDefaults.standard.removePersistentDomain(forName: domain)
         defer { UserDefaults.standard.removePersistentDomain(forName: domain) }
+        // A test copy is app.afterglow too, so macOS keeps its menu-bar icon's state in your domain: it's put back exactly.
+        func icon() -> [String: Any] { (UserDefaults.standard.persistentDomain(forName: "app.afterglow") ?? [:]).filter { $0.key.hasPrefix("NSStatusItem") } }
+        let iconBefore = icon()
+        defer {
+            if !NSDictionary(dictionary: icon()).isEqual(to: iconBefore) {
+                let rest = (UserDefaults.standard.persistentDomain(forName: "app.afterglow") ?? [:]).filter { !$0.key.hasPrefix("NSStatusItem") }
+                UserDefaults.standard.setPersistentDomain(rest.merging(iconBefore) { $1 }, forName: "app.afterglow")
+            }
+        }
         var fails = 0
         func say(_ ok: Bool, _ what: String) { print(ok ? "PASS " : "FAIL ", what); fflush(stdout); if !ok { fails += 1 } }
         func values(_ s: [String: Any]?) -> [String: Any] { s?["values"] as? [String: Any] ?? [:] }
@@ -1591,6 +1608,219 @@ enum Check {
         let labs = [p.a, p.b].map(OK.lab).sorted { $0.x > $1.x }
         func color(_ l: SIMD3<Float>, _ least: Float, _ grey: SIMD3<Float>) -> SIMD3<Float> { hypot(l.y, l.z) < 0.03 ? grey : OK.light(l, lightness: max(least, l.x)) }
         return (color(labs[0], 0.80, SIMD3(1, 0.86, 0.45)), color(labs[1], 0.66, SIMD3(0.66, 0.70, 0.78)))
+    }
+
+    /// The real tap, stopped, started and reopened at random moments: see the header.
+    private static func tap() -> Int32 {
+        // A hung tap can take the whole process with it (its exit too): this says so and leaves at once instead.
+        DispatchQueue.global().asyncAfter(deadline: .now() + 90) {
+            print("FAIL  the check hung for 90 s (the tap's queue, most likely: stopping the device waits for sound stuck behind it)")
+            fflush(stdout)
+            _exit(1)
+        }
+        var fails = 0
+        func say(_ ok: Bool, _ what: String) { print(ok ? "PASS " : "FAIL ", what); fflush(stdout); if !ok { fails += 1 } }
+        let tap = AudioTap()
+        tap.start()
+        let until = Date().addingTimeInterval(10)
+        while tap.state == .off, Date() < until { usleep(50_000) }
+        if case .failed(let why) = tap.state { print("SKIP  the tap can't open here: \(why)"); tap.stop(); return 0 }
+        guard tap.state != .off else { print("SKIP  the tap didn't open in 10 s (a permission question on screen?)"); tap.stop(); return 0 }
+        /// Sound (or silence) is coming in from the tap: it's running, so a stop has sound in flight to wait for.
+        func flowing(within seconds: Double) -> Bool {
+            let end = Date().addingTimeInterval(seconds)
+            while Date() < end { if tap.frame(at: CACurrentMediaTime()).time > 0 { return true }; usleep(2_000) }
+            return false
+        }
+        guard flowing(within: 5) else {
+            // (nothing playing, or a tap that hung as it started: only the second is a failure)
+            guard tap.answers(within: 3) else { say(false, "the tap's queue hung as it opened (starting the device waited for sound stuck behind it)"); return 1 }
+            print("SKIP  nothing comes in from the tap: play something first"); tap.stop(); return 0
+        }
+        var hung = 0, ran = 0
+        for turn in 1...200 {
+            if flowing(within: 1) { ran += 1 }
+            usleep(UInt32.random(in: 0...12_000))
+            switch turn % 3 {
+            case 0: tap.restart()
+            case 1: tap.stop(); tap.start()
+            default: tap.stop(); usleep(UInt32.random(in: 0...12_000)); tap.start()
+            }
+            if !tap.answers(within: 3) { hung = turn; break }
+        }
+        print("      running when stopped: \(ran) of \(hung == 0 ? 200 : hung) turns")
+        say(hung == 0, hung == 0 ? "200 stops, starts and reopens of the real tap at random moments: its queue always answered"
+                                 : "the tap's queue hung at turn \(hung) (stopping the device waited for sound stuck behind it)")
+        if hung == 0 {
+            let back = Date().addingTimeInterval(5)
+            while tap.state == .off, Date() < back { usleep(50_000) }
+            say(tap.state != .off, "...and it's open again afterwards (\(tap.state))")
+            tap.stop()
+            say(tap.answers(within: 3), "...and closes")
+        }
+        print(fails == 0 ? "tap: never hangs" : "tap: \(fails) failed")
+        return fails == 0 ? 0 : 1
+    }
+
+    /// The light in Beat through a tap's ups and downs, on made-up time: see the header.
+    private static func light() throws -> Int32 {
+        _ = NSApplication.shared
+        var fails = 0
+        func say(_ ok: Bool, _ what: String) { print(ok ? "PASS " : "FAIL ", what); fflush(stdout); if !ok { fails += 1 } }
+        guard let r = try? Renderer(shaderSource: App.shaderSource()) else { print("SKIP  no Metal device: no scene can be made here"); return 0 }
+
+        // the tap on its own: hearing means hearing lately
+        let lone = AudioTap()
+        lone.simulated = true
+        lone.inject([AudioFrame(time: 0)], [])
+        say(lone.state == .silent, "a tap that has never heard a thing is silent (and tried again)")
+        lone.inject([AudioFrame(time: 0, level: 0.5, volume: 0.5)], [])
+        say(lone.state == .hearing && lone.state(at: CACurrentMediaTime() + 4) == .quiet,
+            "a tap that heard sound is hearing, and 4 s on with nothing more it's quiet, not hearing (and tried again)")
+
+        Settings.shared.motion = .music
+        let scene = Scene(loader: ArtworkLoader(renderer: r)), tap = scene.audio
+        tap.simulated = true
+        let music = AudioFrame(level: 0.6, bass: 0.5, full: 0.8, volume: 0.9)
+        var t = CACurrentMediaTime()
+        func uniforms() -> Uniforms { scene.uniforms(size: CGSize(width: 1512, height: 982), scale: 2, coverLayer: false, rimLayer: true, lock: false, notch: .zero) }
+        func near(_ a: Float, _ b: Float) -> Bool { abs(a - b) < 0.05 }
+        /// How strong the light is at its brightest (the shader's `peak`, times how far the light is up).
+        func shown(_ u: Uniforms) -> Float { u.light * (0.32 + 0.46 * u.volume + 0.22 * u.swell + (0.38 - 0.16 * u.volume - 0.22 * u.swell) * u.band) }
+        /// The springs alone move at most about 0.035 a frame at 60 fps; a pop (something jumping to its goal) is more.
+        let smoothly: Float = 0.05
+        /// Runs `seconds` of frames; `sound` feeds the tap as it would hear it. Returns the weakest light shown and the
+        /// biggest change of anything that shows from one frame to the next.
+        @discardableResult func run(_ seconds: Double, every dt: Double = 1.0 / 60, sound: Bool = false) -> (weakest: Float, jump: Float) {
+            var weakest: Float = 9, jump: Float = 0, before: Uniforms?
+            for _ in 0..<Int((seconds / dt).rounded()) {
+                t += dt
+                if sound { var f = music; f.time = t; tap.inject([f], []) }
+                scene.advance(to: t)
+                let u = uniforms()
+                weakest = min(weakest, shown(u))
+                if let b = before {
+                    jump = max(jump, abs(shown(u) - shown(b)), abs(u.light - b.light),
+                               u.light * max(abs(u.volume - b.volume), abs(u.band - b.band), abs(u.bass - b.bass), abs(u.arc - b.arc)))
+                }
+                before = u
+            }
+            return (weakest, jump)
+        }
+
+        // nothing playing: no light, and a failed tap isn't tried
+        tap.forced = .failed("macOS refused the audio tap.")
+        let idle = run(30, every: 0.1)
+        say(idle.weakest == 0 && uniforms().light == 0 && tap.restarts == 0, "nothing playing: no light at all, and no tries")
+        tap.forced = nil
+
+        // a song, heard
+        let song = Track(title: "Paper Lanterns", artist: "The Quiet Coast", playing: true)
+        scene.update(song, art: nil)
+        run(4, sound: true)
+        var u = uniforms()
+        say(u.light == 1 && near(u.volume, 0.9) && near(u.band, 0.8), String(format: "a song heard: the light follows it (volume %.2f, band %.2f)", u.volume, u.band))
+
+        // the tap goes deaf but goes on saying it hears (2026-12-20: after a sleep the light went out until relaunch)
+        tap.forced = .hearing
+        let early = run(2.4)
+        u = uniforms()
+        say(u.volume < 0.25 * 0.45, String(format: "...2.4 s on, on its way to Flow's pace in a crossfade, not a switch (volume %.2f of 0.45)", u.volume))
+        let late = run(7.6), deaf = (weakest: min(early.weakest, late.weakest), jump: max(early.jump, late.jump))
+        u = uniforms()
+        say(deaf.weakest > 0.2 && u.light == 1, String(format: "the tap goes deaf mid-song: the light stays (never under %.2f)", deaf.weakest))
+        say(near(u.volume, 0.45) && near(u.band, 0.3) && u.bass < 0.01, String(format: "...and moves as Flow does (volume %.2f, band %.2f)", u.volume, u.band))
+        say(deaf.jump < smoothly, String(format: "...crossfading, never a jump (at most %.3f a frame at 60 fps)", deaf.jump))
+
+        // it fails: tried again and again, less and less often, never giving up
+        tap.forced = .failed("macOS refused the audio tap.")
+        var tries: [Double] = [], seen = tap.restarts, start = t, weakest: Float = 9
+        for _ in 0..<6000 {                                                     // ten minutes
+            weakest = min(weakest, run(0.1, every: 0.1).weakest)
+            if tap.restarts != seen { seen = tap.restarts; tries.append(t - start) }
+        }
+        let gaps = zip(tries, [0] + tries).map { $0 - $1 }
+        print("      tried after " + gaps.prefix(7).map { String(format: "%.1f", $0) }.joined(separator: ", ") + String(format: " … s, %d times in ten minutes", tries.count))
+        say(tries.count > 8, "a failed tap is tried again past 8 times (\(tries.count) in ten minutes)")
+        say(gaps.count > 5 && zip(gaps.prefix(5), [2.0, 4, 8, 16, 30]).allSatisfy { abs($0 - $1) < 0.15 } && gaps.dropFirst(4).allSatisfy { abs($0 - 30) < 0.15 },
+            "...after 2 s, 4 s, 8 s, 16 s, then every 30 s")
+        say(weakest > 0.2, String(format: "...and the light stays meanwhile (never under %.2f)", weakest))
+        for state in [AudioTap.State.silent, .quiet] {
+            tap.forced = state
+            let before = tap.restarts
+            run(120, every: 0.1)
+            say(tap.restarts - before >= 3, "a \(state) tap is tried again too (\(tap.restarts - before) times in two minutes)")
+        }
+
+        // the Mac wakes: the tap opens again at once, and its tries start again from 2 s
+        tap.forced = .failed("macOS refused the audio tap.")
+        run(40, every: 0.1)
+        for name in [NSWorkspace.didWakeNotification, NSWorkspace.screensDidWakeNotification] {
+            var before = tap.restarts
+            NSWorkspace.shared.notificationCenter.post(name: name, object: nil)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+            let woke = tap.restarts - before
+            before = tap.restarts
+            start = t
+            while tap.restarts == before, t - start < 60 { run(0.1, every: 0.1) }
+            say(woke == 1 && abs(t - start - 2) < 0.15, String(format: "%@: opened again at once, and tried again %.1f s later", name.rawValue, t - start))
+        }
+
+        var woken = tap.restarts
+        NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.didWakeNotification, object: nil)
+        NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.screensDidWakeNotification, object: nil)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        say(tap.restarts - woken == 1, "a wake and a screens-wake together open it again once (\(tap.restarts - woken))")
+        run(2, every: 0.1)
+        tap.forced = .hearing
+        run(2, every: 0.1)
+        woken = tap.restarts
+        NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.didWakeNotification, object: nil)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        say(tap.restarts == woken, "a wake while the tap hears leaves it alone")
+        tap.forced = .failed("macOS refused the audio tap.")
+        run(40, every: 0.1)
+
+        // it hears again: back to the music in a crossfade
+        tap.forced = nil
+        let flow = uniforms()
+        let first = run(0.3, sound: true)
+        u = uniforms()
+        say(u.volume - flow.volume < 0.25 * (0.9 - flow.volume), String(format: "hearing again: 0.3 s on, crossfading, not switched (volume %.2f of 0.90)", u.volume))
+        let back = run(3.7, sound: true)
+        u = uniforms()
+        say(near(u.volume, 0.9) && near(u.band, 0.8), String(format: "...and with the music again 4 s on (volume %.2f, band %.2f)", u.volume, u.band))
+        say(max(first.jump, back.jump) < smoothly, String(format: "...crossfading, never a jump (at most %.3f a frame at 60 fps)", max(first.jump, back.jump)))
+
+        // Flow, then Beat again mid-song: the new tap takes a moment to hear, and meanwhile the light stays Flow's
+        Settings.shared.motion = .flow
+        run(3, sound: true)
+        let flowing = uniforms()
+        Settings.shared.motion = .music
+        tap.forced = .starting
+        let opening = run(0.5)
+        tap.forced = nil
+        let again = run(0.3, sound: true)
+        u = uniforms()
+        say(opening.weakest > shown(flowing) - 0.02 && again.weakest > shown(flowing) - 0.02,
+            String(format: "Flow, then Beat again: no dimming while the new tap starts (never under %.2f, Flow is %.2f)", min(opening.weakest, again.weakest), shown(flowing)))
+        say(u.volume - flowing.volume < 0.25 * (0.9 - flowing.volume), String(format: "...it crossfades into the music (0.3 s on: volume %.2f)", u.volume))
+        let settled = run(3.7, sound: true)
+        u = uniforms()
+        say(near(u.volume, 0.9) && max(opening.jump, again.jump, settled.jump) < smoothly,
+            String(format: "...and follows it 4 s on (volume %.2f), never a jump (at most %.3f a frame)", u.volume, max(opening.jump, again.jump, settled.jump)))
+
+        // the song stops: the light goes, and nothing is tried
+        tap.forced = .failed("macOS refused the audio tap.")
+        scene.update(Track(title: song.title, artist: song.artist, playing: false), art: nil)
+        let fading = run(3)
+        let before = tap.restarts
+        let stopped = run(60, every: 0.1)
+        say(uniforms().light == 0 && stopped.weakest == 0 && tap.restarts == before, "paused: the light goes out and stays out, and nothing is tried")
+        say(fading.jump < smoothly, String(format: "...fading, never a jump (at most %.3f a frame at 60 fps)", fading.jump))
+
+        print(fails == 0 ? "light: never gone while a song plays, never on without one" : "light: \(fails) failed")
+        return fails == 0 ? 0 : 1
     }
 
     /// The helper's lines, decoded as NowPlaying reads them: a flag written as true/false or as a number (1.2.0's helper

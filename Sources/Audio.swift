@@ -18,7 +18,7 @@ final class Analyser {
     private var peakRMS: Float = 1e-3, peakBass: Float = 1e-3
     private var lastBeat = -1.0
     private var voiceBefore = [Float](repeating: 0, count: 24)
-    private(set) var heard = false              // any sound at all, ever
+    private(set) var heardAt: Double?           // when it last heard any sound at all
 
     // How full the music is right now, against the fullest it has been in the last minute or so.
     // Kept between songs and taps, so a quiet opening is recognised as quiet.
@@ -60,7 +60,7 @@ final class Analyser {
     private func analyse(_ time: Double) -> (AudioFrame, Beat?) {
         var rms: Float = 0
         ring.withUnsafeBufferPointer { vDSP_rmsqv($0.baseAddress! + n - hop * 2, 1, &rms, vDSP_Length(hop * 2)) }
-        if rms > 1e-6 { heard = true }
+        if rms > 1e-6 { heardAt = time }
 
         var x = [Float](repeating: 0, count: n)
         vDSP_vmul(ring, 1, window, 1, &x, 1, vDSP_Length(n))
@@ -143,6 +143,10 @@ final class Analyser {
 /// Listens to the sound this Mac is already playing. Not the microphone; nothing is stored.
 final class AudioTap {
     private let queue = DispatchQueue(label: "afterglow.audio", qos: .userInteractive)
+    // The sound arrives on a queue of its own. Stopping the device waits for the sound in flight, and that waits for its
+    // queue: on `queue` itself a pause, a change of speakers or a new tap could hang the tap for good (and with it every
+    // try to open it again), as on 2026-12-20.
+    private let io = DispatchQueue(label: "afterglow.audio.io", qos: .userInteractive)
     private var tap = AudioObjectID(kAudioObjectUnknown), device = AudioObjectID(kAudioObjectUnknown)
     private var proc: AudioDeviceIOProcID?
     private var analyser: Analyser?
@@ -154,16 +158,18 @@ final class AudioTap {
         var beats: [Beat] = []
         var delay = 0.0
         var started: Double?
-        var heard = false
+        var heardAt: Double?                    // when this tap last heard any sound
         var error: String?
         var wanted = false, opening = false     // macOS holds `open()` back for as long as its permission question is on screen
+        var everHeard = false                   // some tap has heard sound since launch: the permission is there
     }
     private let shared = OSAllocatedUnfairLock(initialState: Shared())
 
     var simulated = false                   // film mode: sound comes from `inject`, nothing is opened
     func inject(_ frames: [AudioFrame], _ beats: [Beat]) {
         shared.withLock { s in
-            s.wanted = true; s.heard = true; s.started = s.started ?? 0
+            s.wanted = true; s.started = s.started ?? 0
+            if frames.contains(where: { $0.level > 0 }) { s.heardAt = CACurrentMediaTime(); s.everHeard = true }
             s.frames = (s.frames + frames).suffix(120)
             s.beats = (s.beats + beats).suffix(12)
         }
@@ -191,9 +197,22 @@ final class AudioTap {
         }
     }
 
+    /// Opens the tap again, if it's wanted: after a sleep or an unlock, or while it can't hear.
     func restart() {
-        guard !shared.withLock({ $0.opening }) else { return }
-        queue.async { [self] in if wanted { open() } }
+        restarts += 1
+        guard !simulated, !shared.withLock({ $0.opening }) else { return }
+        queue.async { [self] in
+            guard wanted else { return }
+            if let path = UserDefaults.standard.string(forKey: "testSound") { pretend(path) } else { open() }     // (a test sound: its feed)
+        }
+    }
+    private(set) var restarts = 0           // asked for so far (--check light counts them)
+
+    /// Its queue gets to new work within `seconds` (--check tap: it must never hang).
+    func answers(within seconds: Double) -> Bool {
+        let done = DispatchSemaphore(value: 0)
+        queue.async { done.signal() }
+        return done.wait(timeout: .now() + seconds) == .success
     }
 
     var speakerDelay: Double { shared.withLock { $0.delay } }
@@ -218,14 +237,22 @@ final class AudioTap {
     /// How late the speakers or headphones play what the tap hears, in seconds.
     var delay: Double { shared.withLock { $0.delay } }
 
-    enum State: Equatable { case off, starting, hearing, silent, failed(String) }
-    var state: State {
-        shared.withLock { s in
+    /// `hearing` is sound in the last 3 s, not sound ever: a tap can go deaf (in a sleep, a lock or a change of speakers)
+    /// and must not go on looking fine. `quiet`: it heard sound before but none lately, a pause in the music or a deaf
+    /// tap. `silent`: it has heard nothing at all since launch, most likely for want of the permission. A new tap is
+    /// `starting` for 5 s, or 2 s once some tap has heard (the permission is there, so it should hear at once).
+    enum State: Equatable { case off, starting, hearing, quiet, silent, failed(String) }
+    var state: State { state(at: CACurrentMediaTime()) }
+    var forced: State?                      // --check light: the tap says this, whatever it hears
+    func state(at now: Double) -> State {
+        if let forced { return forced }
+        return shared.withLock { s in
             guard s.wanted else { return .off }
             if let e = s.error { return .failed(e) }
             guard let t = s.started else { return .off }
-            if s.heard { return .hearing }
-            return CACurrentMediaTime() - t > 5 ? .silent : .starting
+            if let h = s.heardAt, now - h < 3 { return .hearing }
+            if s.heardAt == nil, now - t <= (s.everHeard ? 2 : 5) { return .starting }
+            return s.everHeard ? .quiet : .silent
         }
     }
 
@@ -261,9 +288,10 @@ final class AudioTap {
         let analyser = Analyser(rate: format.mSampleRate)
         self.analyser = analyser
         let delay = AudioTap.outputDelay()
-        shared.withLock { $0.delay = delay; $0.started = CACurrentMediaTime() }
+        let deafFrom = AudioTap.deaf.from > 0 && Date().timeIntervalSince1970 < AudioTap.deaf.to ? AudioTap.deaf.from : nil
+        shared.withLock { $0.delay = delay; $0.started = CACurrentMediaTime(); $0.error = nil }     // (an earlier failure no longer stands)
         var mono: [Float] = []
-        let status = AudioDeviceCreateIOProcIDWithBlock(&proc, device, queue) { [weak self] _, input, _, _, _ in
+        let status = AudioDeviceCreateIOProcIDWithBlock(&proc, device, io) { [weak self] _, input, _, _, _ in
             guard let self else { return }
             let buffers = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input))
             guard let first = buffers.first, first.mNumberChannels > 0 else { return }
@@ -281,45 +309,58 @@ final class AudioTap {
             }
             var gain = 1 / max(1, channels)
             vDSP_vsmul(mono, 1, &gain, &mono, 1, vDSP_Length(count))
+            if let deafFrom, Date().timeIntervalSince1970 >= deafFrom { vDSP_vclr(&mono, 1, vDSP_Length(count)) }
             let heardAt = CACurrentMediaTime(), found = mono.withUnsafeBufferPointer { analyser.feed($0, time: heardAt) }
             self.shared.withLock { s in
                 s.frames.append(contentsOf: found.frames)
                 if s.frames.count > 120 { s.frames.removeFirst(s.frames.count - 120) }
                 s.beats.append(contentsOf: found.beats)
                 if s.beats.count > 12 { s.beats.removeFirst(s.beats.count - 12) }
-                s.heard = analyser.heard
+                if let h = analyser.heardAt { s.heardAt = h; s.everHeard = true }
             }
         }
         guard status == noErr, AudioDeviceStart(device, proc) == noErr else { return fail("Could not start the audio tap.") }
     }
 
+    /// For testing a tap that goes deaf, as after a sleep: `-testDeafFrom <unix time> -testDeafTo <unix time>`. A tap opened
+    /// before `to` hears only silence from `from` on, for good; one opened after `to` hears. Unset, nothing changes.
+    private static let deaf = (from: UserDefaults.standard.double(forKey: "testDeafFrom"), to: UserDefaults.standard.double(forKey: "testDeafTo"))
+
     /// For testing without the sound permission: `-testSound <file> -testSoundAt <unix time it started>`.
     /// Feeds a looping file through the same path, as if it were being heard.
+    /// Opened again like a tap (`restart`), and deaf like one with `-testDeafFrom` and `-testDeafTo`.
     private func pretend(_ path: String) {
+        close()
         guard let (mono, rate) = try? Check.samples(path), !mono.isEmpty else { return fail("cannot read \(path)") }
         let analyser = Analyser(rate: rate)
         let began = UserDefaults.standard.double(forKey: "testSoundAt") - Date().timeIntervalSince1970 + CACurrentMediaTime()
         var fed = Int((CACurrentMediaTime() - began) * rate)
-        shared.withLock { $0.started = CACurrentMediaTime() }
+        let deafFrom = AudioTap.deaf.from > 0 && Date().timeIntervalSince1970 < AudioTap.deaf.to ? AudioTap.deaf.from : nil
+        shared.withLock { $0.started = CACurrentMediaTime(); $0.error = nil }
         let t = DispatchSource.makeTimerSource(queue: queue)
         t.schedule(deadline: .now(), repeating: .milliseconds(10), leeway: .milliseconds(1))
         t.setEventHandler { [self] in
             guard wanted else { return t.cancel() }
             let now = CACurrentMediaTime(), due = Int((now - began) * rate)
             guard due > fed, fed >= 0 else { return }
-            let part = (fed..<due).map { mono[$0 % mono.count] }
+            var part = (fed..<due).map { mono[$0 % mono.count] }
             fed = due
+            if let deafFrom, Date().timeIntervalSince1970 >= deafFrom { part = [Float](repeating: 0, count: part.count) }
             let found = part.withUnsafeBufferPointer { analyser.feed($0, time: now) }
             shared.withLock { s in
                 s.frames = (s.frames + found.frames).suffix(120)
                 s.beats = (s.beats + found.beats).suffix(12)
-                s.heard = analyser.heard
+                if let h = analyser.heardAt { s.heardAt = h; s.everHeard = true }
             }
         }
         t.resume()
+        feeder = t
     }
+    private var feeder: DispatchSourceTimer?
 
     private func close() {
+        feeder?.cancel()
+        feeder = nil
         if let proc, device != kAudioObjectUnknown {
             AudioDeviceStop(device, proc)
             AudioDeviceDestroyIOProcID(device, proc)
@@ -330,7 +371,7 @@ final class AudioTap {
         device = AudioObjectID(kAudioObjectUnknown)
         tap = AudioObjectID(kAudioObjectUnknown)
         analyser = nil
-        shared.withLock { $0 = Shared(wanted: $0.wanted, opening: $0.opening) }
+        shared.withLock { $0 = Shared(wanted: $0.wanted, opening: $0.opening, everHeard: $0.everHeard) }
     }
 
     private func fail(_ text: String) {
@@ -338,7 +379,7 @@ final class AudioTap {
         shared.withLock { $0.error = text }
     }
 
-    /// Speakers or headphones changed: start again on the new device.
+    /// Speakers or headphones changed: start again on the new device (`open` clears a failure on the old one).
     private func watchOutput() {
         guard !listening else { return }
         listening = true

@@ -37,6 +37,7 @@ final class NowPlaying {
 
     func start() {
         stopped = false
+        if let t = NowPlaying.testTrack { return pretend(t) }
         guard process == nil else { return }
         let p = Process(), out = Pipe(), hold = Pipe()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/perl")
@@ -55,6 +56,26 @@ final class NowPlaying {
         do { try p.run() } catch { ended(); return }
         process = p
         leash = hold
+    }
+
+    /// For testing without playing anything: `-testTrack "<title>|<artist>"` stands in for what's playing (the helper isn't
+    /// started; with no album nothing is looked up), and SIGUSR2 pauses or resumes it. Unset, nothing changes.
+    private static let testTrack = UserDefaults.standard.string(forKey: "testTrack")
+    private var toggle: DispatchSourceSignal?
+    private func pretend(_ spec: String) {
+        guard toggle == nil else { return }
+        let parts = spec.components(separatedBy: "|")
+        var t = Track(title: parts[0], artist: parts.count > 1 ? parts[1] : "", playing: true, at: 0, when: Date().timeIntervalSince1970)
+        signal(SIGUSR2, SIG_IGN)
+        let s = DispatchSource.makeSignalSource(signal: SIGUSR2, queue: .main)
+        s.setEventHandler { [weak self] in
+            t.at += t.playing ? Date().timeIntervalSince1970 - t.when : 0
+            (t.playing, t.when) = (!t.playing, Date().timeIntervalSince1970)
+            self?.onChange?(t, nil)
+        }
+        s.resume()
+        toggle = s
+        DispatchQueue.main.async { [weak self] in self?.onChange?(t, nil) }
     }
 
     func stop() {
