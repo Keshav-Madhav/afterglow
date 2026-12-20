@@ -34,6 +34,7 @@
   <a class="pill mark" href="#top"><img src="img/favicon.svg" width="32" height="32" alt="">Afterglow</a>
   <nav class="links" aria-label="Sections">
     <a class="pill plain wide" href="#what">What it does</a>
+    <a class="pill plain wide" href="#trailer">Trailer</a>
     <a class="pill plain" href="#privacy">Privacy</a>
     <a class="pill plain wide" href="#tidewall">Tidewall</a>
     <a class="pill plain" href="https://github.com/Keshav-Madhav/afterglow/releases/latest/download/Afterglow.zip">Download</a>
@@ -66,6 +67,18 @@
   <section class="intro wrap" id="what" aria-labelledby="what-h">
     <h2 id="what-h">A live wallpaper that <em>follows your music.</em></h2>
     <p>While a song plays, its cover fills your desktop and your lock screen. Its lyrics land on it as they're sung, and a light in the cover's colours runs round the edge of the screen, to the beat. When the music stops, your own wallpaper comes back.</p>
+  </section>
+
+  <!-- the trailer, in a box sized before anything loads: our play button over the poster until it's clicked, then the
+       browser's own controls, with sound. It never plays by itself. Without main.js the browser's controls show from the start. -->
+  <section class="wrap trailer" id="trailer" aria-labelledby="trailer-h">
+    <h2 id="trailer-h" class="sr">Trailer</h2>
+    <div class="film">
+      <video id="film" controls playsinline preload="none" width="1920" height="1080" poster="media/trailer-poster.webp" aria-label="Afterglow's trailer, 1 minute 15 seconds, with music">
+        <source src="media/afterglow-trailer.mp4" type="video/mp4">
+      </video>
+      <button class="film-play" type="button" aria-controls="film" hidden><span class="film-pill"><i class="film-dot" aria-hidden="true"><svg viewBox="0 0 16 16" fill="currentColor"><path d="M4.5 2.6v10.8L13 8z"/></svg></i>Watch the trailer<span class="film-len"><span aria-hidden="true">1:15</span><span class="sr">, 1 minute 15 seconds</span></span></span></button>
+    </div>
   </section>
 
   <!-- cover -->
@@ -181,7 +194,7 @@
         <p><b>Chat</b> Every line is a message.</p>
       </li>
     </ul>
-    <p class="fine note">Drawn here to show each style; the app draws them live, in the colours of each cover. Lyrics and songs on this page are made up.</p>
+    <p class="fine note">Drawn here to show each style; the app draws them live, in the colours of each cover. The lyrics and songs in these drawings are made up.</p>
   </section>
 
   <!-- light -->
@@ -365,7 +378,7 @@ cd afterglow
       <a href="https://tidewall.keshav-madhav.com">Tidewall</a>
       <a href="https://github.com/Keshav-Madhav/afterglow/blob/main/LICENSE">GPL-3.0</a>
     </nav>
-    <p class="fine">This site sets no cookies and runs no trackers or analytics. The songs, covers and lyrics on it are made up. Type: <a href="fonts/OFL-InstrumentSerif.txt">Instrument Serif</a>, <a href="fonts/OFL-InstrumentSans.txt">Instrument Sans</a> and <a href="fonts/OFL-JetBrainsMono.txt">JetBrains Mono</a>, each under the SIL Open Font License 1.1.</p>
+    <p class="fine">This site sets no cookies and runs no trackers or analytics. The songs, covers and lyrics drawn on it are made up; the ones in the trailer are real. Type: <a href="fonts/OFL-InstrumentSerif.txt">Instrument Serif</a>, <a href="fonts/OFL-InstrumentSans.txt">Instrument Sans</a> and <a href="fonts/OFL-JetBrainsMono.txt">JetBrains Mono</a>, each under the SIL Open Font License 1.1.</p>
   </div>
 </footer>
 

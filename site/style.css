@@ -129,6 +129,28 @@ h3 { font: 400 clamp(34px, 3.4vw, 46px)/1.04 var(--serif); letter-spacing: -.01e
 .shot img { display: block; width: 100%; height: auto; border-radius: 14px; background: #1b0d0a; box-shadow: 0 0 0 1px rgb(255 190 160 / .1), 0 30px 80px -30px rgb(var(--glow) / .45), 0 18px 40px -20px #000; }
 .shot figcaption { margin-top: 12px; font: 12.5px/1.5 var(--mono); color: var(--muted); }
 
+/* ---- the trailer: a 16:9 box sized up front (nothing moves when it loads), close under the opening statement. Our
+   button sits over the poster until it's clicked; then it fades and the browser's controls take over. The surround
+   is the film's own near-black, so the poster and the box meet without a seam. ---- */
+main > .trailer { padding-top: clamp(48px, 6vw, 80px); }
+.film { position: relative; aspect-ratio: 16 / 9; border-radius: 16px; overflow: hidden; isolation: isolate; background: #0e0707;
+  box-shadow: 0 0 0 1px rgb(255 190 160 / .1), 0 30px 80px -30px rgb(var(--glow) / .45), 0 18px 40px -20px #000; }
+.film video { display: block; width: 100%; height: 100%; object-fit: contain; background: #0e0707; }
+.film-play { position: absolute; inset: 0; z-index: 2; display: flex; align-items: flex-end; justify-content: center; padding: 0 16px clamp(16px, 5.5%, 48px);
+  border: 0; background: none; color: var(--text); font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: opacity .32s var(--ease), visibility 0s; }
+.film-play[hidden] { display: none; }
+.film-pill { display: inline-flex; align-items: center; gap: 12px; height: 54px; padding: 0 22px 0 7px; border-radius: 999px; font-weight: 600; font-size: 16px; white-space: nowrap;
+  background: rgb(26 14 12 / .8); box-shadow: inset 0 0 0 1px rgb(255 190 160 / .18), 0 18px 40px -16px #000; transition: transform .24s var(--ease), background .24s var(--ease); }
+.film-dot { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; color: var(--label);
+  background: linear-gradient(180deg, var(--core), var(--core-lo)); box-shadow: inset 0 1px 0 rgb(255 214 186 / .35), 0 8px 22px -8px rgb(var(--glow) / .9); }
+.film-dot svg { width: 15px; height: 15px; margin-left: 2px; }
+.film-len { font: 500 12.5px var(--mono); color: var(--muted); }
+@media (hover: hover) { .film-play:hover .film-pill { transform: scale(1.04); background: rgb(44 22 18 / .88); } }
+.film-play:active .film-pill { transform: scale(.97); }
+.film-play:focus-visible { outline: none; }
+.film-play:focus-visible .film-pill { outline: 2px solid var(--core-text); outline-offset: 3px; }
+.film.is-on .film-play { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .32s var(--ease), visibility 0s .32s; }
+
 /* ---- a heading and its words side by side (Lyrics, Full Screen, Lock screen) ---- */
 .split, .full-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 20px 64px; align-items: end; margin-bottom: 40px; }
 .split p:not(.label), .full-head > p { color: var(--muted); }
@@ -322,6 +344,12 @@ pre { margin: 14px 0 0; padding: 16px 18px; white-space: pre-wrap; overflow-wrap
   .tile.span2 { grid-column: 1 / -1; order: 1; }
   .tile > p { font-size: 13.5px; }
   .tile > p b { font-size: 21px; }
+  .film { border-radius: 12px; }
+  .film-play { padding-bottom: 10px; }
+  .film-pill { height: 36px; gap: 8px; padding: 0 14px 0 4px; font-size: 13.5px; }
+  .film-dot { width: 28px; height: 28px; }
+  .film-dot svg { width: 11px; height: 11px; margin-left: 1px; }
+  .film-len { font-size: 11.5px; }
   .seg label { min-width: 0; padding: 7px 12px; }
   .stays { grid-template-columns: 1fr; gap: 14px; }
   .facts div { grid-template-columns: 1fr; gap: 2px; }
