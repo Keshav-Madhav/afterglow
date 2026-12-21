@@ -4,8 +4,8 @@
 The cover of what's playing on your desktop and lock screen, its lyrics, and a light around the screen that moves
 with the sound.</p>
 
-<p align="center"><a href="site/media/afterglow-trailer.mp4"><img src="site/media/trailer-poster.jpg" width="860" alt="Afterglow's trailer: a song's cover on a Mac desktop, the words 'I get those goosebumps every' over it, and a red light round the screen's edge and notch"></a><br>
-<a href="site/media/afterglow-trailer.mp4">Watch the trailer</a> (1:15)</p>
+<p align="center"><a href="site/media/afterglow-trailer.mp4"><img src="site/media/trailer-poster.jpg" width="860" alt="Afterglow's trailer: a song's cover as a Mac's wallpaper, with a red light round the screen's edge and notch"></a><br>
+<a href="site/media/afterglow-trailer.mp4">Watch the trailer</a> (1:22)</p>
 
 <p align="center">Free and open source · macOS 15+ on Apple Silicon · no account, no tracking</p>
 
