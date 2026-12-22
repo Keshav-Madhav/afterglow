@@ -117,6 +117,7 @@ final class Scene: ObservableObject {
         guard t.playing || track.title.isEmpty || t.name == track.name else { track.playing = false; return }
         let newSong = t.name != track.name
         if newSong { titleVisible = false }                            // until its own cover is up
+        if t.playing && (newSong || !before.playing) { playingSince = max(last, CACurrentMediaTime()) }   // (the scene's clock)
         track = t
 
         if newSong {
@@ -138,9 +139,16 @@ final class Scene: ObservableObject {
         if !t.artKey.isEmpty, received.key == t.artKey, fromPlayer?.key != t.artKey {
             fromPlayer = Picture(key: t.artKey, data: received.data, pixels: CoverFinder.pixels(received.data))
         }
+        isSong = CoverFinder.isSong(track, cover: fromPlayer?.data)
         lookUp()
         choose()
     }
+
+    /// What's playing is clearly music (CoverFinder.isSong). Anything else, a YouTube video, a podcast, a film, gets the
+    /// light only: no thumbnail on the desktop and no lyrics (the owner's choice, 2026-12-22).
+    private(set) var isSong = true
+    private var playingSince = 0.0                  // when what's playing last started playing
+    private var tintKey = ""
 
     private struct Picture { let key: String, data: Data, pixels: Int }
     private let finder = CoverFinder()
@@ -234,6 +242,12 @@ final class Scene: ObservableObject {
             } else { pick = a }
         }
         guard let pick = pick ?? made, pick.pixels > 8 else { return }
+        if !isSong, !fullscreen {
+            // a video: your own wallpaper stays (a cover already up fades out), and its picture only colours the light
+            if hasArt { hasArt = false; changed() }
+            if pick.key != tintKey { tint(pick) }
+            return
+        }
         if pick.key == coverKey { (coverName, caption, hasArt) = (track.name, track, true); return }
         // Give the sharp one a moment to arrive, so a song change is one change and not two.
         if searching, pick.key == fromPlayer?.key {
@@ -241,6 +255,25 @@ final class Scene: ObservableObject {
             if wait > 0 { DispatchQueue.main.asyncAfter(deadline: .now() + wait + 0.02) { [self] in choose() }; return }
         }
         load(pick)
+    }
+
+    /// A video's picture: only its colours, for the light (and the panel's small picture), never the desktop.
+    private func tint(_ p: Picture) {
+        tintKey = p.key
+        let name = track.name
+        work.async { [self] in
+            guard let result = loader.load(p.data) else { return }
+            let icon = CoverFinder.small(p.data, 160).map { NSImage(cgImage: $0, size: .zero) }
+            DispatchQueue.main.async { [self] in
+                guard track.name == name, tintKey == p.key, !isSong else { return }
+                thumbnail = icon
+                fromPalette = palette
+                toPalette = result.palette
+                coverLight = result.palette.centreLight
+                paletteMix = 0
+                changed()
+            }
+        }
     }
 
     private func load(_ p: Picture) {
@@ -393,7 +426,10 @@ final class Scene: ObservableObject {
             // (for testing: -testSpeaker 1 stands in for the Mac's volume, so a muted Mac can be measured with its light)
             speaker = Scene.testSpeaker ?? SystemVolume.loudness
         }
-        let on = settings.motion != .off && track.playing && speaker > 0.02
+        // A video lights only once it has played for 2 s, and on Beat only once it has made a sound: hovering over
+        // YouTube's thumbnails plays muted previews, each reported as playing (measured 2026-12-22).
+        let videoReady = isSong || fullscreen || (now - playingSince >= 2 && (settings.motion != .music || lastSound > playingSince))
+        let on = settings.motion != .off && track.playing && speaker > 0.02 && videoReady
         var v: Float = 0.45, b: Float = 0, full: Float = 0.3                // what it looks like when it can't hear (Flow)
         let react = Float(settings.reactivity)
         if settings.motion == .music, track.playing {

@@ -2,6 +2,15 @@
 
 Each release's section is its notes on GitHub and in the update itself (`tools/release.sh` needs one).
 
+## [1.2.4]
+
+- **Videos get the light only.** A YouTube video, a podcast or anything else that isn't clearly music no longer puts
+  its thumbnail on your desktop: your own wallpaper stays, and the light runs in the video's colours. Songs keep the
+  cover, lyrics and light as before, and so do music videos Afterglow can tell apart: official, lyric and
+  "Artist - Song" videos, and songs with a featured artist (now with or without "ft.").
+- Hovering over videos on YouTube no longer lights anything up. A video's light waits until it has played for 2
+  seconds, and on Beat until it makes a sound; the previews YouTube plays under the pointer are muted.
+
 ## [1.2.3]
 
 - **Fixed: Bluetooth earbuds playing your music at call quality.** When earbuds connect, macOS makes them the Mac's

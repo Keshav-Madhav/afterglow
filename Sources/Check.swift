@@ -477,6 +477,13 @@ enum Check {
             ("video, no cover", Track(title: "What's ACTUALLY Illegal in GTA 6?", artist: "Any Austin", app: zen), nil, false),
             ("short video, wide cover", Track(title: "My trip", artist: "Someone", app: zen, length: 240), art(1280, 720), false),
             ("video in Chrome, square thumbnail", Track(title: "My trip", artist: "Someone", app: chrome, length: 240), art(544, 544), false),
+            // as Zen reports YouTube (measured 2026-12-22): no album, the channel as the artist, a 336×188 thumbnail
+            ("talking video on YouTube", Track(title: "Why Every Phone Looks the Same", artist: "Some Channel", app: zen, length: 435), art(336, 188), false),
+            ("music video, a featured artist without the dot", Track(title: "Harbour Lights - Low Sun (ft Someone, Another)", artist: "Harbour Lights", app: zen), art(336, 188), true),
+            ("lyrical video from a label", Track(title: "Low Sun - Lyrical Video | Harbour Lights", artist: "Some Label", app: zen), art(336, 188), true),
+            ("the artist's own channel: Artist - Song", Track(title: "Harbour Lights - Low Sun", artist: "Harbour Lights", app: zen), art(336, 188), true),
+            ("a channel's title that isn't Artist - Song", Track(title: "Studio Tour - Part 2", artist: "Studio", app: zen), art(336, 188), false),
+            ("two hours of ambient music: not a song", Track(title: "Deep Focus | 2 hours handpan music", artist: "Calm Channel", app: zen), art(336, 188), false),
         ] as [(String, Track, Data?, Bool)] {
             let got = CoverFinder.isSong(t, cover: cover)
             print(got == want ? "PASS " : "FAIL ", what, "->", got ? "looked up" : "not sent")
@@ -1754,7 +1761,7 @@ enum Check {
         tap.forced = nil
 
         // a song, heard
-        let song = Track(title: "Paper Lanterns", artist: "The Quiet Coast", playing: true)
+        let song = Track(title: "Paper Lanterns", artist: "The Quiet Coast", album: "Harbour", playing: true)
         scene.update(song, art: nil)
         run(4, sound: true)
         var u = uniforms()
@@ -1857,6 +1864,32 @@ enum Check {
         let stopped = run(60, every: 0.1)
         say(uniforms().light == 0 && stopped.weakest == 0 && tap.restarts == before, "paused: the light goes out and stays out, and nothing is tried")
         say(fading.jump < smoothly, String(format: "...fading, never a jump (at most %.3f a frame at 60 fps)", fading.jump))
+
+        // a video (as Zen reports YouTube: no album, a wide 336×188 thumbnail): the light only, never on the desktop
+        tap.forced = nil
+        let wide: Data = {
+            let c = CGContext(data: nil, width: 336, height: 188, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                              bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+            c.setFillColor(CGColor(red: 0.2, green: 0.5, blue: 0.9, alpha: 1)); c.fill(CGRect(x: 0, y: 0, width: 336, height: 188))
+            return NSBitmapImageRep(cgImage: c.makeImage()!).representation(using: .jpeg, properties: [:])!
+        }()
+        func video(_ title: String, playing: Bool = true) -> Track { Track(title: title, artist: "Some Channel", app: "app.zen-browser.zen", artKey: "v-" + title, playing: playing) }
+        // hovering over a thumbnail: a muted preview, playing for a second
+        scene.update(video("A preview"), art: wide)
+        let preview = run(1.2)
+        say(preview.weakest == 0 && uniforms().light == 0, "a video playing for a second (a hover preview): no light")
+        // a muted preview held longer, on Beat: still no light, for nothing is heard
+        let muted = run(3)
+        say(muted.weakest == 0 && uniforms().light == 0, "...held 4 s, on Beat, with no sound at all (previews are muted): still no light")
+        // a video with sound: after 2 s the light, but never the thumbnail on the desktop
+        scene.update(video("A talk"), art: wide)
+        run(2.5, sound: true)
+        for _ in 0..<20 { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }     // (its picture loads for the colours)
+        run(1.5, sound: true)
+        u = uniforms()
+        say(u.light > 0.99 && !scene.coverWanted && !scene.isSong, String(format: "a video with sound: the light (%.2f), and no thumbnail on the desktop", u.light))
+        scene.update(video("A talk", playing: false), art: nil)
+        run(3)
 
         print(fails == 0 ? "light: never gone while a song plays, never on without one" : "light: \(fails) failed")
         return fails == 0 ? 0 : 1

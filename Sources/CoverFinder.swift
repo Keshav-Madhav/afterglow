@@ -55,7 +55,13 @@ final class CoverFinder {
     static func saysSong(_ t: Track) -> Bool {
         if !t.album.isEmpty || ["com.apple.Music", "com.spotify.client", "com.github.th-ch.youtube-music"].contains(t.app) { return true }
         let words = ["official video", "official music video", "official audio", "music video", "lyric", "visualizer", "remaster", "(audio)", "feat.", "ft."]
-        return t.artist.hasSuffix(" - Topic") || t.artist.hasSuffix("VEVO") || words.contains { t.title.lowercased().contains($0) }
+        let title = t.title.lowercased()
+        if t.artist.hasSuffix(" - Topic") || t.artist.hasSuffix("VEVO") || words.contains(where: title.contains) { return true }
+        // "(ft Someone", "[feat Someone": a featured artist without the dot (measured on YouTube, 2026-12-22)
+        if title.range(of: #"[\(\[]\s*(ft|feat)\.?\s"#, options: .regularExpression) != nil { return true }
+        // An artist's own channel naming the song "Artist - Song" (the channel is the artist)
+        let artist = t.artist.lowercased()
+        return artist.count >= 2 && title.hasPrefix(artist + " - ")
     }
 
     // MARK: matching
