@@ -126,7 +126,7 @@ final class Earbuds: ObservableObject {
 
     // MARK: Core Audio
 
-    private static func read<T>(_ id: AudioObjectID, _ selector: AudioObjectPropertySelector, _ scope: AudioObjectPropertyScope, _ zero: T) -> T? {
+    private static func read<T: BitwiseCopyable>(_ id: AudioObjectID, _ selector: AudioObjectPropertySelector, _ scope: AudioObjectPropertyScope, _ zero: T) -> T? {
         var a = AudioObjectPropertyAddress(mSelector: selector, mScope: scope, mElement: kAudioObjectPropertyElementMain)
         var v = zero, size = UInt32(MemoryLayout<T>.size)
         return AudioObjectGetPropertyData(id, &a, 0, nil, &size, &v) == noErr ? v : nil
