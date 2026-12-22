@@ -16,6 +16,7 @@ final class App: NSObject, NSApplicationDelegate {
     private var dropdown: Dropdown!
     private let addon = Addon()
     private let updater = Updater()
+    private let earbuds = Earbuds()
     private var askedTidewall = false                   // opened again while governed: Tidewall was asked for its anchor
     private var poke: DispatchSourceSignal?
     private var bag = Set<AnyCancellable>()
@@ -52,7 +53,11 @@ final class App: NSObject, NSApplicationDelegate {
         item.button?.sendAction(on: [.leftMouseDown, .rightMouseDown])
         item.isVisible = true                           // (macOS remembers it hidden, from a run that Tidewall governed)
         let watch = AudioWatch(scene.audio), neighbour = Neighbour()
-        dropdown = Dropdown(Panel(scene: scene, audio: watch, neighbour: neighbour, updater: updater, addon: addon,
+        // earbuds that macOS made the input as they connected: the Mac's microphone instead, and the tap opens again
+        earbuds.allowed = { Settings.shared.enabled && Settings.shared.earbudsMusic }
+        earbuds.onMusicMode = { [weak self] in self?.scene.audio.restart() }
+        earbuds.start()
+        dropdown = Dropdown(Panel(scene: scene, audio: watch, neighbour: neighbour, updater: updater, addon: addon, earbuds: earbuds,
                                   onFullScreen: { [weak self] in self?.toggleFullScreen() }))
         dropdown.onShow = { [weak self] open in
             watch.watch(open)

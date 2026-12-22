@@ -47,6 +47,8 @@ import SwiftUI
 /// (as after a sleep on 2026-12-20), fails, and hears again: in Beat it never goes out while a song plays, a tap that
 /// can't hear is tried again for as long as it plays (2 s, 4 s, 8 s … then every 30 s), and after a wake at once, the
 /// light moves between Flow's pace and the music in a crossfade, and nothing lights up with nothing playing.
+/// `Afterglow --check earbuds` checks when Bluetooth earbuds that macOS made the input get the Mac's microphone
+/// instead (Earbuds.swift), and when the panel says they play in call mode.
 /// `Afterglow --check tap` opens this Mac's real audio tap (no sound needed, nothing is kept) and stops, starts and
 /// reopens it 200 times at random moments, while sound comes in: its queue must always answer (1.2.1's could hang for good, 2026-12-20).
 /// `Afterglow --check fullscreen-shots <folder>` draws Full Screen at 2560×1600 with the real renderer (a made cover, an
@@ -87,6 +89,7 @@ enum Check {
             case "nowplaying": return nowplaying()
             case "light": return try light()
             case "tap": return tap()
+            case "earbuds": return earbuds()
             case "fullscreen-shots": try fullscreenShots(args.count > 2 ? args[2] : "fullscreen")
             default: print("render | film | panel | buttons | settings | beats | song | notch | align | clicks | words | position | songs | lock | cover | sound | lettering | move | addon | shots | update | manifest | preview | fullscreen | fullscreen-shots | colours | nowplaying | light | tap"); return 2
             }
@@ -831,7 +834,7 @@ enum Check {
         let screens = { [(key: "A", name: "Built-in Retina Display"), (key: "B", name: "Studio Display")] }
         struct Shot {
             let name, note: String; let playing: Bool; let tidewall: Neighbour.Presence; let fold: Panel.Fold?
-            var silent = false, off = false, update = false, governed = false, noCover = false
+            var silent = false, off = false, update = false, governed = false, noCover = false, call = false
         }
         let shots = [
             Shot(name: "playing", note: "Playing, Afterglow on its own (no Tidewall): the quiet Tidewall line at the foot", playing: true, tidewall: .absent, fold: nil),
@@ -843,6 +846,7 @@ enum Check {
             Shot(name: "light", note: "Light unfolded (Beat), own colours", playing: true, tidewall: .absent, fold: .light),
             Shot(name: "more", note: "More unfolded, two displays", playing: false, tidewall: .running, fold: .more),
             Shot(name: "silent", note: "Playing without the sound permission", playing: true, tidewall: .absent, fold: nil, silent: true),
+            Shot(name: "earbuds", note: "Bluetooth earbuds in call mode (they’re the input as well): why it sounds like a call, and the button", playing: true, tidewall: .absent, fold: nil, call: true),
             Shot(name: "update", note: "An update downloaded and waiting (it installs itself while you’re away)", playing: true, tidewall: .running, fold: nil, update: true),
             Shot(name: "off", note: "Switched off while a song plays: it can still be paused; Cover, Lyrics and Light grey out, More stays usable", playing: true, tidewall: .absent, fold: .more, off: true),
         ]
@@ -872,8 +876,10 @@ enum Check {
                 let updater = Updater(), addon = Addon()
                 updater.pretend(shot.update ? .ready("1.2.0") : .current)
                 addon.pretend(governed: shot.governed)
+                let earbuds = Earbuds()
+                earbuds.pretend(callMode: shot.call)
                 let panel = Panel(scene: shot.playing ? playing : idle, audio: watch, neighbour: neighbour, updater: updater, addon: addon,
-                                  unfolded: shot.fold, screens: screens)
+                                  earbuds: earbuds, unfolded: shot.fold, screens: screens)
                 let host = NSHostingView(rootView: panel.fixedSize().environment(\.controlActiveState, .key))
                 let size = host.fittingSize
                 let back = Backing(frame: NSRect(origin: .zero, size: size))
@@ -1611,6 +1617,39 @@ enum Check {
     }
 
     /// The real tap, stopped, started and reopened at random moments: see the header.
+    /// Earbuds that macOS made the input as they connected get the Mac's microphone instead, and only then (Earbuds.swift).
+    private static func earbuds() -> Int32 {
+        var fails = 0
+        func say(_ ok: Bool, _ what: String) { print(ok ? "PASS " : "FAIL ", what); if !ok { fails += 1 } }
+        typealias D = Earbuds.Device
+        let buds = D(id: 10, bluetooth: true, inputs: 1, outputs: 0, rate: 16000)
+        let mic = D(id: 20, builtIn: true, inputs: 1)
+        let pick = { (input: D?, mic: D?, ago: Double?, allowed: Bool) in
+            Earbuds.replacement(input: input, mic: mic, connectedAt: ago.map { 100 - $0 }, now: 100, allowed: allowed)
+        }
+        say(pick(buds, mic, 1, true) == 20, "earbuds made the input as they connect: the Mac's microphone instead")
+        say(pick(buds, mic, 7.5, true) == 20, "still within the first seconds of the connect")
+        say(pick(buds, mic, 30, true) == nil, "earbuds you choose as the input later stay the input")
+        say(pick(buds, mic, nil, true) == nil, "earbuds that were the input before Afterglow started stay the input")
+        var call = buds; call.inUse = true
+        say(pick(call, mic, 1, true) == nil, "during a call (their microphone in use) nothing changes")
+        say(pick(buds, mic, 1, false) == nil, "with the setting off (or Afterglow off) nothing changes")
+        say(pick(buds, nil, 1, true) == nil, "a Mac without a microphone of its own: nothing changes")
+        let usb = D(id: 30, inputs: 1)
+        say(pick(usb, mic, 1, true) == nil, "a new input that isn't Bluetooth (a USB microphone) stays the input")
+        say(pick(D(id: 10, bluetooth: true, inputs: 0, outputs: 2, rate: 44100), mic, 1, true) == nil, "earbuds with no microphone: nothing to move")
+
+        let callOut = D(id: 11, bluetooth: true, inputs: 0, outputs: 1, rate: 16000), musicOut = D(id: 11, bluetooth: true, inputs: 0, outputs: 2, rate: 44100)
+        let speakers = D(id: 40, builtIn: true, outputs: 2)
+        say(Earbuds.inCallMode(input: buds, output: callOut), "earbuds as input and output at 1 channel, 16 kHz: call mode, the note shows")
+        say(!Earbuds.inCallMode(input: mic, output: musicOut), "earbuds playing in stereo, the Mac's microphone the input: no note")
+        say(!Earbuds.inCallMode(input: buds, output: speakers), "the Mac's speakers playing: no note, whatever the input")
+        say(!Earbuds.inCallMode(input: nil, output: callOut), "no input at all: no note")
+        say(Settings.defaults["earbudsMusic"] as? Bool == true, "Keep earbuds in music quality is on unless you switch it off")
+        print(fails == 0 ? "All earbuds checks passed" : "\(fails) earbuds check(s) failed")
+        return fails == 0 ? 0 : 1
+    }
+
     private static func tap() -> Int32 {
         // A hung tap can take the whole process with it (its exit too): this says so and leaves at once instead.
         DispatchQueue.global().asyncAfter(deadline: .now() + 90) {

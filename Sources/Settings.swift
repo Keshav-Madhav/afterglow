@@ -83,7 +83,7 @@ final class Settings: ObservableObject {
 
     static let defaults: [String: Any] = [
         "enabled": true, "showCover": true, "onlineCovers": true, "lyrics": true, "lyricsLead": 0.0, "lyricsSpeed": 0.0, "lyricsStyle": LyricsStyle.words.rawValue,
-        "lyricsSize": 1.0, "lyricsWeight": LyricsWeight.bold.rawValue, "lyricsMotion": LyricsMotion.lively.rawValue, "showTitle": true, "keepCover": false, "aboveWindows": false, "lockScreen": true, "keepAwake": false,
+        "lyricsSize": 1.0, "lyricsWeight": LyricsWeight.bold.rawValue, "lyricsMotion": LyricsMotion.lively.rawValue, "showTitle": true, "keepCover": false, "aboveWindows": false, "lockScreen": true, "keepAwake": false, "earbudsMusic": true,
         "motion": Motion.music.rawValue, "thickness": 26.0, "glow": 0.6, "reactivity": 0.6, "travel": 0.5, "brightness": 0.85,
         "ownColors": false, "colorA": Ember.list(Ember.lightA), "colorB": Ember.list(Ember.lightB), "hiddenDisplays": [String](), "autoUpdate": true, "governedNoteSeen": false, "fullscreenHintSeen": false,
     ]
@@ -106,6 +106,8 @@ final class Settings: ObservableObject {
     @Published var aboveWindows: Bool { didSet { store.set(aboveWindows, forKey: "aboveWindows") } }
     @Published var lockScreen: Bool { didSet { store.set(lockScreen, forKey: "lockScreen") } }
     @Published var keepAwake: Bool { didSet { store.set(keepAwake, forKey: "keepAwake") } }
+    /// When Bluetooth earbuds connect and macOS makes them the input too, use the Mac's own microphone (Earbuds.swift).
+    @Published var earbudsMusic: Bool { didSet { store.set(earbudsMusic, forKey: "earbudsMusic") } }
     @Published var motion: Motion { didSet { store.set(motion.rawValue, forKey: "motion") } }
     @Published var thickness: Double { didSet { store.set(thickness, forKey: "thickness") } }
     @Published var glow: Double { didSet { store.set(glow, forKey: "glow") } }
@@ -143,6 +145,7 @@ final class Settings: ObservableObject {
         aboveWindows = store.bool(forKey: "aboveWindows")
         lockScreen = store.bool(forKey: "lockScreen")
         keepAwake = store.bool(forKey: "keepAwake")
+        earbudsMusic = store.bool(forKey: "earbudsMusic")
         motion = Motion(rawValue: store.string(forKey: "motion") ?? "") ?? .music
         thickness = Settings.clamp("thickness", store.double(forKey: "thickness"))
         glow = Settings.clamp("glow", store.double(forKey: "glow"))
@@ -213,6 +216,8 @@ extension Settings {
         Field(key: "colorB", label: "Second colour", kind: .color),
         Field(key: "aboveWindows", label: "Above windows", kind: .toggle, help: "The light runs round the screen edge over your windows. Off: behind them, on the desktop."),
         Field(key: "keepAwake", label: "Keep screen awake while playing", kind: .toggle, help: "Your display doesn’t dim or sleep while music plays."),
+        Field(key: "earbudsMusic", label: "Keep earbuds in music quality", kind: .toggle,
+              help: "When Bluetooth earbuds connect, macOS makes them the microphone too, and some then play everything at call quality. Afterglow sets the Mac’s own microphone instead. Not during a call, and not when you choose the earbuds yourself."),
         Field(key: "autoUpdate", label: "Check for updates automatically", kind: .toggle,
               help: "Looks for a new version on GitHub at launch and every 6 hours, and installs it while you’re away. Off: only when you ask."),
         Field(key: "hiddenDisplays", label: "Displays", kind: .displays, help: "Afterglow draws only on the displays switched on here."),
@@ -231,7 +236,7 @@ extension Settings {
 
     private static let bools: [String: ReferenceWritableKeyPath<Settings, Bool>] = [
         "enabled": \.enabled, "showCover": \.showCover, "onlineCovers": \.onlineCovers, "showTitle": \.showTitle, "keepCover": \.keepCover,
-        "lockScreen": \.lockScreen, "lyrics": \.lyrics, "ownColors": \.ownColors, "aboveWindows": \.aboveWindows, "keepAwake": \.keepAwake,
+        "lockScreen": \.lockScreen, "lyrics": \.lyrics, "ownColors": \.ownColors, "aboveWindows": \.aboveWindows, "keepAwake": \.keepAwake, "earbudsMusic": \.earbudsMusic,
         "autoUpdate": \.autoUpdate,
     ]
     private static let numbers: [String: ReferenceWritableKeyPath<Settings, Double>] = [

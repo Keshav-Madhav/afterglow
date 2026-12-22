@@ -43,6 +43,8 @@ struct Panel: View {
     @ObservedObject var updater: Updater
     @ObservedObject var addon: Addon
     @ObservedObject var settings = Settings.shared
+    /// Bluetooth earbuds stuck in call mode (the panel checks leave it unstarted: never in call mode).
+    @ObservedObject var earbuds = Earbuds()
     @State var unfolded: Fold?
     @State private var atLogin = SMAppService.mainApp.status == .enabled
     /// The displays it can be switched off on, by key and name (the panel checks put made-up ones here).
@@ -191,7 +193,8 @@ struct Panel: View {
             }
         }()
         let moved = addon.governed && !settings.governedNoteSeen
-        if silent != nil || moved {
+        let call = settings.enabled && earbuds.callMode
+        if silent != nil || moved || call {
             VStack(spacing: 8) {
                 if let silent {
                     Note(icon: "speaker.slash.fill", tint: Ember.amber, fill: Ember.pair(0xE8742A, 0xE8742A, 0.12, 0.16)) {     // (a warning: Ember's burnt orange)
@@ -204,6 +207,18 @@ struct Panel: View {
                         }
                         .help(silent)
                         Button("Use Flow Instead") { settings.motion = .flow }.help(Motion.flow.more)
+                    }
+                }
+                if call {
+                    Note(icon: "earbuds", tint: Ember.amber, fill: Ember.pair(0xE8742A, 0xE8742A, 0.12, 0.16)) {
+                        Text("Your earbuds sound like a call").font(.system(size: 12, weight: .semibold))
+                        Text("They’re the Mac’s microphone too, so macOS plays music in mono, and the light can’t hear it.").font(.system(size: 11.5))
+                            .foregroundStyle(Panel.quiet).fixedSize(horizontal: false, vertical: true)
+                    } buttons: {
+                        if earbuds.hasMic {
+                            Button("Use the Mac’s Microphone") { earbuds.useMacMicrophone() }
+                                .help("Sets the Mac’s own microphone as the input. The earbuds go back to music quality in a few seconds.")
+                        }
                     }
                 }
                 if moved {
@@ -285,6 +300,7 @@ struct Panel: View {
 
     @ViewBuilder private var moreRows: some View {
         toggleRow("keepAwake", $settings.keepAwake)
+        toggleRow("earbudsMusic", $settings.earbudsMusic)
         toggleRow("autoUpdate", $settings.autoUpdate)
         Row(label: "Open at login", help: neighbour.tidewall == .absent ? "" : "Not needed with Tidewall: it opens Afterglow when it starts.") {
             Toggle("Open at login", isOn: Binding(get: { atLogin }, set: { on in

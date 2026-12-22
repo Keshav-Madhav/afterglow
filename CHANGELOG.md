@@ -2,6 +2,15 @@
 
 Each release's section is its notes on GitHub and in the update itself (`tools/release.sh` needs one).
 
+## [1.2.3]
+
+- **Fixed: Bluetooth earbuds playing your music at call quality.** When earbuds connect, macOS makes them the Mac's
+  microphone as well, and some then come up in call mode: mono and muffled, and the light can't hear the music at all.
+  Now, when earbuds connect and macOS picks them as the input, Afterglow sets the Mac's own microphone instead, and
+  they stay in music quality. It leaves them alone during a call, and when you choose them as the input yourself.
+  More → Keep earbuds in music quality turns this off.
+- If your earbuds end up in call mode anyway, the panel says why, with a button that sets the Mac's microphone.
+
 ## [1.2.2]
 
 - **Fixed: the light no longer disappears after a pause, a sleep, a lock or a change of speakers.** With the light on
