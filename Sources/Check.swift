@@ -56,9 +56,18 @@ import SwiftUI
 /// colours' before-and-after strip (`-strip NO`: without): JPEGs and an index.html beside them. `-shotAlbum <name>` makes
 /// the dark cover for that (invented) album instead of the darkest of the usual few.
 /// The offline checks keep their settings in a scratch domain (`app.afterglow.check`), never in yours.
+/// `tools/test.sh` builds a release and a development build and runs every check here that needs nobody on each. A check
+/// fails with a FAIL line and a non-zero exit; SKIP says it couldn't run here (no Metal device, no tap) and isn't a failure.
 enum Check {
+    /// What draws a scene needs a Metal device. Every Apple-silicon Mac has one; a CI runner's virtual machine may not.
+    private static let drawing: Set<String> = ["render", "position", "preview", "shots", "fullscreen"]
+
     static func run(_ args: [String]) -> Int32 {
         if let d = Settings.scratch { UserDefaults.standard.removePersistentDomain(forName: d) }   // each check starts from the defaults
+        if let name = args.dropFirst().first, drawing.contains(name), MTLCreateSystemDefaultDevice() == nil {
+            print("SKIP  no Metal device: \(name) has nothing to draw with here")
+            return 0
+        }
         do {
             switch args.dropFirst().first {
             case "render": try render(Array(args.dropFirst(2)))
@@ -72,12 +81,12 @@ enum Check {
             case "notch": notch()
             case "align": align(Double(args.last ?? "") ?? 70)
             case "clicks": clicks(Double(args.last ?? "") ?? 15)
-            case "words": words()
-            case "position": position()
-            case "songs": songs()
-            case "beats": beats()
+            case "words": return words()
+            case "position": return try position()
+            case "songs": return songs()
+            case "beats": return beats()
             case "sound": sound(Double(args.last ?? "") ?? 6)
-            case "lettering": lettering(Array(args.dropFirst(2)))
+            case "lettering": return lettering(Array(args.dropFirst(2)))
             case "move": return move()
             case "addon": return try addon()
             case "manifest": return try manifest()
@@ -91,7 +100,7 @@ enum Check {
             case "tap": return tap()
             case "earbuds": return earbuds()
             case "fullscreen-shots": try fullscreenShots(args.count > 2 ? args[2] : "fullscreen")
-            default: print("render | film | panel | buttons | settings | beats | song | notch | align | clicks | words | position | songs | lock | cover | sound | lettering | move | addon | shots | update | manifest | preview | fullscreen | fullscreen-shots | colours | nowplaying | light | tap"); return 2
+            default: print("render | film | panel | buttons | settings | beats | song | notch | align | clicks | words | position | songs | lock | cover | sound | lettering | move | addon | shots | update | manifest | preview | fullscreen | fullscreen-shots | colours | nowplaying | light | tap | earbuds"); return 2
             }
             return 0
         } catch { print("failed: \(error)"); return 1 }
@@ -286,8 +295,10 @@ enum Check {
         String(format: "#%02X%02X%02X", Int(c.x * 255), Int(c.y * 255), Int(c.z * 255))
     }
 
-    /// Kick drum over a bass line, pad and hiss at a known tempo: found beats are compared with the real ones.
-    private static func beats() {
+    /// Kick drum over a bass line, pad and hiss at a known tempo: found beats are compared with the real ones. It fails
+    /// below 95% found, above two false beats, or 40 ms late on average (it finds them all, one false at most, 15-19 ms late).
+    private static func beats() -> Int32 {
+        var fails = 0
         for (bpm, volume) in [(92.0, 0.5), (124.0, 0.5), (124.0, 0.02), (150.0, 0.8)] {
             let rate = 48000.0, seconds = 20.0, gap = 60 / bpm
             var x = [Float](repeating: 0, count: Int(rate * seconds))
@@ -312,9 +323,13 @@ enum Check {
             let hits = real.filter { r in found.contains { $0 - r > -0.03 && $0 - r < 0.09 } }
             let late = hits.compactMap { r in found.first { $0 - r > -0.03 && $0 - r < 0.09 }.map { $0 - r } }
             let extra = found.filter { f in f > 1 && !real.contains { f - $0 > -0.03 && f - $0 < 0.09 } }
-            print(String(format: "%3.0f bpm, volume %.2f: %d of %d beats found, %d false, %.0f ms late on average",
-                         bpm, volume, hits.count, real.count, extra.count, late.reduce(0, +) / Double(max(1, late.count)) * 1000))
+            let lateBy = late.reduce(0, +) / Double(max(1, late.count))
+            let ok = Double(hits.count) >= 0.95 * Double(real.count) && extra.count <= 2 && lateBy < 0.04
+            if !ok { fails += 1 }
+            print(ok ? "PASS " : "FAIL ", String(format: "%3.0f bpm, volume %.2f: %d of %d beats found, %d false, %.0f ms late on average",
+                                                 bpm, volume, hits.count, real.count, extra.count, lateBy * 1000))
         }
+        return fails == 0 ? 0 : 1
     }
 
     static func samples(_ path: String) throws -> (mono: [Float], rate: Double) {
@@ -428,28 +443,43 @@ enum Check {
         print(track.title, "-", off.count, "clicks:", String(format: "the reported position is %+.0f ms off (middle half %+.0f to %+.0f); minus means lyrics come late by that much", off[off.count / 2] * 1000, off[off.count / 4] * 1000, off[off.count * 3 / 4] * 1000))
     }
 
-    private static func words() {
+    private static func words() -> Int32 {
+        var fails = 0
+        func say(_ ok: Bool, _ what: String) { print(ok ? "PASS " : "FAIL ", what); if !ok { fails += 1 } }
         let line = "every colour waits its turn tonight", lrc = (0..<5).map { String(format: "[00:%05.2f] %@", Double($0) * 10, line) }.joined(separator: "\n")
         let mixed = "[00:00.00] <00:00.00>one <00:01.00>two <00:05.00>three\n[00:10.00] four five six seven\n[00:20.00] eight nine\n[00:30.00] ten eleven"
         if let m = Lyrics(lrc: mixed, length: 40) {
             let a = m.lines[0].words.map(\.start), b = m.lines[1].words.map(\.start)
-            print(a == [0, 1, 5] && Set(b).count == 4 ? "PASS " : "FAIL ", "a file timed word by word in places keeps those times and spreads the rest:", a, b.map { String(format: "%.1f", $0) })
-        }
+            say(a == [0, 1, 5] && Set(b).count == 4, "a file timed word by word in places keeps those times and spreads the rest: \(a) \(b.map { String(format: "%.1f", $0) })")
+        } else { say(false, "a file timed word by word in places is read") }
+        var last: [Double] = []
         for (name, speed) in [("slower ", -1.0), ("normal ", 0), ("quicker", 1)] {
-            guard var l = Lyrics(lrc: lrc, length: 50) else { return print("FAIL  not read") }
+            guard var l = Lyrics(lrc: lrc, length: 50) else { say(false, "\(name): read"); continue }
             l.spread(speed: speed)
-            let w = l.lines[1].words
-            print(name, w.map { String(format: "%@ %.1f", $0.text, $0.start - 10) }.joined(separator: "  "), String(format: "(held until %.1f)", w.last!.end - 10), l.cards.flatMap(\.words) == l.lines.flatMap(\.words) ? "" : "FAIL: cards differ")
+            let w = l.lines[1].words, starts = w.map { $0.start - 10 }
+            last.append(starts.last ?? 0)
+            // each word in turn from the line's start, the last held no further than the next line, the cards the same words
+            let held = (w.last?.end ?? 10) - 10
+            let ok = w.count == 6 && abs(starts[0]) < 0.01 && zip(starts, starts.dropFirst()).allSatisfy { $0 < $1 } && held <= 10.001
+                && l.cards.flatMap(\.words) == l.lines.flatMap(\.words)
+            say(ok, "\(name) " + w.map { String(format: "%@ %.1f", $0.text, $0.start - 10) }.joined(separator: "  ") + String(format: " (held until %.1f)", held))
         }
+        say(last.count == 3 && last[0] > last[1] && last[1] > last[2], "slower spreads the words over more of the line, quicker over less")
+        return fails == 0 ? 0 : 1
     }
 
-    private static func position() {
+    private static func position() throws -> Int32 {
         _ = NSApplication.shared
-        let scene = Scene(loader: ArtworkLoader(renderer: try! Renderer(shaderSource: App.shaderSource())))
+        let scene = Scene(loader: ArtworkLoader(renderer: try Renderer(shaderSource: App.shaderSource())))
         scene.audio.simulated = true
+        var fails = 0
         func now() -> Double { Date().timeIntervalSince1970 }
         func wait(_ s: Double) { RunLoop.main.run(until: Date().addingTimeInterval(s)) }
-        func say(_ what: String, _ want: Double) { let p = scene.position; print(abs(p - want) < 0.08 ? "PASS " : "FAIL ", what, String(format: "-> %.2f s, wanted %.2f", p, want)) }
+        func say(_ what: String, _ want: Double) {
+            let p = scene.position, ok = abs(p - want) < 0.08
+            print(ok ? "PASS " : "FAIL ", what, String(format: "-> %.2f s, wanted %.2f", p, want))
+            if !ok { fails += 1 }
+        }
         func send(_ name: String, _ playing: Bool, at: Double, when: Double) { scene.update(Track(title: name, artist: "x", playing: playing, at: at, when: when), art: nil) }
         let t0 = now() - 57
         send("A", true, at: 8, when: t0); say("started in the middle of a song, old report", 65)
@@ -461,9 +491,11 @@ enum Check {
         send("B", true, at: 200, when: stale); wait(0.4); say("next song, but the report is still the old song's", 0.4)
         send("B", true, at: 0.9, when: now()); wait(0.3); say("the real report arrives", 1.2)
         send("C", true, at: 0, when: now()); wait(0.2); say("next song with a fresh report", 0.2)
+        return fails == 0 ? 0 : 1
     }
 
-    private static func songs() {
+    private static func songs() -> Int32 {
+        var fails = 0
         func art(_ w: Int, _ h: Int) -> Data {
             let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
             return NSBitmapImageRep(cgImage: c.makeImage()!).representation(using: .png, properties: [:])!
@@ -487,7 +519,9 @@ enum Check {
         ] as [(String, Track, Data?, Bool)] {
             let got = CoverFinder.isSong(t, cover: cover)
             print(got == want ? "PASS " : "FAIL ", what, "->", got ? "looked up" : "not sent")
+            if got != want { fails += 1 }
         }
+        return fails == 0 ? 0 : 1
     }
 
     private static func lyrics(_ a: [String]) {
@@ -517,10 +551,10 @@ enum Check {
         while !finished { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
     }
 
-    private static func lettering(_ a: [String]) {
-        guard a.count >= 2, let t = Double(a[0]) else { return print("lettering <seconds> <out.png>") }
+    private static func lettering(_ a: [String]) -> Int32 {
+        guard a.count >= 2, let t = Double(a[0]) else { print("lettering <seconds> <out.png>"); return 2 }
         _ = NSApplication.shared
-        MainActor.assumeIsolated {
+        return MainActor.assumeIsolated {
             let lrc = "[00:00.00] every colour waits its turn tonight\n[00:04.00] the light runs round the edges of the screen\n[00:08.00] and the cover drifts behind it all\n[00:12.00] somewhere the song goes on"
             let state = LyricsState(), size = CGSize(width: 1512, height: 982)
             state.show(Lyrics(lrc: lrc, length: 16))
@@ -531,10 +565,11 @@ enum Check {
             state.update(at: t, active: true)
             let r = ImageRenderer(content: ZStack { Color(white: 0.13); LyricsView(state: state, size: size) }.frame(width: size.width, height: size.height))
             r.scale = 1
-            guard let image = r.cgImage, let d = CGImageDestinationCreateWithURL(URL(fileURLWithPath: a[1]) as CFURL, "public.png" as CFString, 1, nil) else { return print("FAIL  nothing drawn") }
+            guard let image = r.cgImage, let d = CGImageDestinationCreateWithURL(URL(fileURLWithPath: a[1]) as CFURL, "public.png" as CFString, 1, nil) else { print("FAIL  nothing drawn"); return 1 }
             CGImageDestinationAddImage(d, image, nil)
-            let s = Settings.shared
-            print(CGImageDestinationFinalize(d) ? "drew" : "FAIL  not written", s.lyricsStyle.rawValue, String(format: "at %.2f s, size %.0f %%,", t, s.lyricsSize * 100), s.lyricsWeight.rawValue, s.lyricsMotion.rawValue)
+            let s = Settings.shared, written = CGImageDestinationFinalize(d)
+            print(written ? "drew" : "FAIL  not written", s.lyricsStyle.rawValue, String(format: "at %.2f s, size %.0f %%,", t, s.lyricsSize * 100), s.lyricsWeight.rawValue, s.lyricsMotion.rawValue)
+            return written ? 0 : 1
         }
     }
 
@@ -932,6 +967,11 @@ enum Check {
         say(Release(feed: try feed(theirs))?.isSigned(by: [pub]) == false, "a signature made for Tidewall's updates doesn't pass as Afterglow's")
         say(Updater.newer("1.10.0", than: "1.9.2") && !Updater.newer("1.1", than: "1.1.0") && Updater.mayDownload(URL(string: "https://github.com/a")!)
             && (Updater.env["AFTERGLOW_UPDATE_FEED"] != nil || !Updater.mayDownload(URL(string: "https://example.com/a")!)), "versions compare; only GitHub over https")
+        if !Updater.devBuild {      // (tools/test.sh sets a test feed for this: what ships must not take it)
+            let set = ProcessInfo.processInfo.environment.keys.filter { $0.hasPrefix("AFTERGLOW_UPDATE_") }.sorted()
+            say(Updater.env.isEmpty && !Updater.mayDownload(URL(fileURLWithPath: "/tmp/Afterglow-v9.9.9.zip")),
+                "a release build ignores the AFTERGLOW_UPDATE_* test variables (set here: \(set.isEmpty ? "none" : set.joined(separator: ", ")))")
+        }
         guard let dir, let feedFile = ProcessInfo.processInfo.environment["AFTERGLOW_UPDATE_FEED"].flatMap(URL.init(string:)) else {
             print("(no test feed: tools/update-test.sh runs the rest)")
             return fails == 0 ? 0 : 1
@@ -1975,7 +2015,7 @@ enum Check {
             let end = Date().addingTimeInterval(8)
             while scene.art == nil && Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
             say(scene.words.plain, "a near-white cover on screen: its lyrics are marked by brightness (on the desktop, the lock screen and Full Screen alike)")
-        }
+        } else { print("SKIP  no Metal device: a near-white cover on screen isn't checked") }
         return fails == 0 ? 0 : 1
     }
 

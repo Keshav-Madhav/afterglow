@@ -1,0 +1,27 @@
+name: Test
+# tools/test.sh on every push to main and every pull request: a release build and a development build, each with no
+# warnings, and every offline check on both. What needs hardware this runner may lack (a Metal device) prints SKIP
+# rather than failing; addon (it starts a test copy) isn't run here.
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5.1.0
+        with:
+          persist-credentials: false
+      - name: Use the newest Xcode on the runner (Afterglow calls macOS 26 APIs, so it needs that SDK)
+        run: |
+          x=$(ls -d /Applications/Xcode_*.app 2>/dev/null | grep -iv beta | sort -V | tail -1)
+          [ -n "$x" ] && sudo xcode-select -s "$x/Contents/Developer"
+          xcodebuild -version
+          echo "SDK $(xcrun --show-sdk-version), $(swiftc --version 2>&1 | head -1)"
+          [ "$(uname -m)" = arm64 ] || { echo "::error::Afterglow is Apple silicon only, and this runner is $(uname -m)"; exit 1; }
+      - name: Test (release and development builds)
+        run: tools/test.sh

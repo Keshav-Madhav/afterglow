@@ -27,16 +27,10 @@ grep -q "^## \[$v\]" CHANGELOG.md || { echo "✗ add a '## [$v]' section to CHAN
 git rev-parse -q --verify "refs/tags/v$v" >/dev/null && { echo "✗ tag v$v already exists"; exit 1; }
 ! gh release view "v$v" -R "$REPO" >/dev/null 2>&1 || { echo "✗ release v$v already exists"; exit 1; }
 
-# the checks, on a development build (as tools/release.sh)
-out=$(./build.sh 2>&1) || { echo "$out"; echo "✗ the build failed"; exit 1; }
-! grep -q "warning:" <<<"$out" || { grep "warning:" <<<"$out"; echo "✗ the build has warnings"; exit 1; }
-a=build/Afterglow.app/Contents/MacOS/Afterglow work=$(mktemp -d)
+# both builds with no warnings, and every offline check on each
+tools/test.sh --all || { echo "✗ the tests failed: no release"; exit 1; }     # (--all: addon's test copy shows its icon for moments)
+work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-for c in manifest move words songs addon nowplaying light; do
-  "$a" --check "$c" >"$work/log" 2>&1 || { cat "$work/log"; echo "✗ --check $c failed: no release"; exit 1; }
-done
-tools/update-test.sh >"$work/log" 2>&1 || { cat "$work/log"; echo "✗ the update test failed: no release"; exit 1; }
-echo "✓ checks pass (manifest, settings move, words, songs, Tidewall contract, now playing, the light, updates)"
 
 # the release build, zipped and checked the way the updater will
 out=$(RELEASE=1 ./build.sh 2>&1) || { echo "$out"; echo "✗ the release build failed"; exit 1; }

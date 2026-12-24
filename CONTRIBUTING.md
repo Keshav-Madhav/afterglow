@@ -25,6 +25,7 @@ draw off screen or just compute, so they never disturb what you're doing:
 | `render <cover> <out.png> [key=value ...]` | draws one frame to a file (`notch=190`, `head=`, `volume=`, `travel=`, ...) |
 | `film <cover or none> <sound> <seconds>` | runs the whole scene over a sound file, off screen, and writes raw BGRA frames to stdout, for ffmpeg |
 | `words`, `position`, `songs` | lyric word timing, song position through pauses and late reports, what counts as a song |
+| `nowplaying`, `earbuds` | the helper's lines read however a flag is written; when earbuds that macOS made the input get the Mac's microphone instead |
 | `beats`, `song <file>...` | the beat finder on made-up music, or on your own sound files |
 | `lettering <seconds> <out.png>` | draws a made-up song's lyrics at that moment, in the style and lettering of `-lyricsStyle`, `-lyricsSize`, `-lyricsWeight`, `-lyricsMotion` |
 | `manifest` | `Resources/TidewallAddon.json` against `Settings.swift`: every key, kind, range, default and word |
@@ -37,6 +38,11 @@ draw off screen or just compute, so they never disturb what you're doing:
 | `fullscreen-shots <folder>` | draws Full Screen at 2560×1600 with the real renderer (a made cover, an invented song and lines), controls shown and gone, on a dark and a light cover, and with nothing playing, with an `index.html` and the lyric colours' before-and-after strip (`-strip NO` without it, `-shotStyle Lines` for another lyric style). Off screen macOS draws no glass, so there it's drawn from the picture behind |
 | `preview <out.jpg> [album]` | draws `Resources/Preview.jpg`, the picture Tidewall's catalogue shows: a made cover, invented lines, the light (nothing real) |
 | `update` | update signatures; `tools/update-test.sh` adds a signed test release fetched, checked and staged, tampered ones refused, and the install helper's swap and roll-back on copies |
+
+`tools/test.sh` runs those that need nothing but the app (no song, sound file or network) on a release build, as it
+ships, and on a development build, with a table of what passed; any FAIL fails it, a SKIP (no Metal device) doesn't. `--all` adds `addon`, whose test copy
+shows its icon for moments, and the release scripts run it that way. GitHub runs it on every push and pull request
+(`.github/workflows/test.yml`).
 
 The offline checks keep their settings in a scratch domain (`app.afterglow.check`), never in yours. Testing the Tidewall
 messages by hand: never send `app.tidewall.addon.set` or `.action` with the id `afterglow` while your own Afterglow
@@ -71,4 +77,4 @@ output delay, how many screens show the lyrics and how many times the tap was op
 ## Style
 
 Four-space indents. Comments say why, in plain sentences. Keep each file about one thing, and name things for what
-they do on screen. Before a pull request, build with no warnings and run the offline checks above.
+they do on screen. Before a pull request, run `tools/test.sh`: both builds with no warnings, and the offline checks on each.
