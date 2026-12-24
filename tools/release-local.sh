@@ -9,6 +9,8 @@
 #     verifies it against the public key the app ships
 #   - publishes the release with gh (as a draft first, so the tag and the release appear together, assets and all).
 #     The release workflow then finds the release already there and stands down.
+# A tag already at this commit with no release yet (tools/release.sh pushed it, and CI couldn't sign it: 1.2.3 on
+# 2026-12-22) is picked up where it stopped: the release is published on that tag. A tag anywhere else is refused.
 # Moving to CI releases (signed with Tidewall's certificate) later changes the signing identity: macOS asks once more
 # for the sound permission. Every gh call runs as Keshav-Madhav, whichever account gh has active.
 set -euo pipefail
@@ -19,13 +21,19 @@ gh() { GH_TOKEN=$(command gh auth token --user Keshav-Madhav) command gh "$@"; }
 KEY="${AFTERGLOW_UPDATE_KEY_FILE:-$HOME/.config/afterglow/update-signing.key}"
 [ -r "$KEY" ] || { echo "✗ no update key at $KEY"; exit 1; }
 cur=$(tr -d ' \n' < VERSION)
-[ "$v" = "$cur" ] || { echo "✗ VERSION says $cur: run tools/release.sh's version bump first, or release $cur"; exit 1; }
+[ "$v" = "$cur" ] || { echo "✗ VERSION says $cur: commit VERSION $v as \"Release $v\" and push it first, or release $cur"; exit 1; }
 [ "$(git branch --show-current)" = main ] || { echo "✗ not on main"; exit 1; }
 [ -z "$(git status --porcelain --untracked-files=no)" ] || { echo "✗ uncommitted changes"; exit 1; }
 git fetch -q origin main --tags && [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] || { echo "✗ main isn't in sync with origin/main"; exit 1; }
 grep -q "^## \[$v\]" CHANGELOG.md || { echo "✗ add a '## [$v]' section to CHANGELOG.md first"; exit 1; }
-git rev-parse -q --verify "refs/tags/v$v" >/dev/null && { echo "✗ tag v$v already exists"; exit 1; }
 ! gh release view "v$v" -R "$REPO" >/dev/null 2>&1 || { echo "✗ release v$v already exists"; exit 1; }
+tagged=""        # a tag at HEAD with no release: publish on it (the fetch above brought GitHub's tags)
+if git rev-parse -q --verify "refs/tags/v$v" >/dev/null; then
+  [ "$(git rev-parse "v$v^{commit}")" = "$(git rev-parse HEAD)" ] || { echo "✗ tag v$v already exists, at another commit"; exit 1; }
+  git ls-remote --exit-code -q --tags origin "refs/tags/v$v" >/dev/null || { echo "✗ tag v$v is only on this Mac: delete it (git tag -d v$v) and run this again"; exit 1; }
+  tagged=1
+  echo "• tag v$v is already at HEAD with no release: publishing it on that tag"
+fi
 
 # both builds with no warnings, and every offline check on each
 tools/test.sh --all || { echo "✗ the tests failed: no release"; exit 1; }     # (--all: addon's test copy shows its icon for moments)
@@ -59,8 +67,9 @@ echo "✓ update.json signed and verified"
 # Download buttons) always gets the newest. update.json and the updater keep using the versioned name.
 cp "$work/$z" "$work/Afterglow.zip"
 
-# publish: a draft with its files, then out (the tag is made as it goes out, at this commit)
-gh release create "v$v" "$work/$z" "$work/Afterglow.zip" "$work/update.json" -R "$REPO" --draft --target "$(git rev-parse HEAD)" \
+# publish: a draft with its files, then out (the tag is made as it goes out, at this commit, or is the one already there)
+on=(--target "$(git rev-parse HEAD)"); [ -n "$tagged" ] && on=(--verify-tag)
+gh release create "v$v" "$work/$z" "$work/Afterglow.zip" "$work/update.json" -R "$REPO" --draft "${on[@]}" \
   --title "Afterglow $v" --notes-file "$work/notes.md" >/dev/null
 gh release edit "v$v" -R "$REPO" --draft=false --latest >/dev/null
 git fetch -q origin --tags

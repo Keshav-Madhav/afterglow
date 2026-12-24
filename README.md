@@ -37,8 +37,9 @@ It is signed ad-hoc with a fixed identity, so macOS keeps the sound permission a
 program on this Mac could claim the same identity and inherit that permission. Signing with your own certificate
 closes that: `SIGN_ID="My Certificate" ./build.sh install`. A build of your own never updates itself.
 
-Releases are made by `tools/release.sh X.Y.Z`: GitHub Actions builds, signs and publishes them
-(`.github/workflows/release.yml`; its secrets come from `tools/setup-secrets.sh`).
+Releases are made on the maintainer's Mac by `tools/release-local.sh X.Y.Z`, once `tools/test.sh` passes on the
+release and development builds. `tools/release.sh X.Y.Z` hands them to GitHub Actions instead
+(`.github/workflows/release.yml`), and refuses until the secrets it signs with exist (`tools/setup-secrets.sh`).
 
 ## Use
 
@@ -113,8 +114,8 @@ show isn't drawn again (a Still picture while lyrics are sung over it).
     recording, so the timing most versions agree on is used.
   - Updates (`Update.swift`, *Check for updates automatically* under More): at launch and every 6 hours it reads
     `update.json` from this repository's latest GitHub release, sending nothing but its version in the User-Agent. A
-    new version is used only if its signature checks out against the key built into the app (Ed25519; the private
-    half signs releases in GitHub Actions). It downloads, is checked again (size, SHA-256, bundle id, version, code
+    new version is used only if its signature checks out against the key built into the app (Ed25519; only its private
+    half can sign a release). It downloads, is checked again (size, SHA-256, bundle id, version, code
     signature) and swaps itself in while you're away: the screen locked or asleep and nothing playing. If it doesn't
     come up, the previous copy is put back. Builds of your own (`./build.sh`) never update themselves.
 - **Apple's upscaler model**, which macOS downloads once. It redraws covers that have no large original, on this Mac
