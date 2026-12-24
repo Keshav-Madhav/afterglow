@@ -239,7 +239,7 @@ kbd { display: inline-grid; place-items: center; min-width: 30px; height: 28px; 
 .player b { color: #fff; font-weight: 600; }
 .player svg { width: clamp(54px, 9cqw, 100px); height: clamp(14px, 2.4cqw, 26px); margin-left: clamp(8px, 2cqw, 22px); }
 
-/* ---- the menu bar: one line of large serif type, then the panel and three facts ---- */
+/* ---- the menu bar: one line of large serif type, then the panel and four facts ---- */
 .bar { max-width: 1040px; text-align: center; }
 .statement { max-width: 15em; margin: 0 auto 64px; font: 400 clamp(40px, 5.4vw, 74px)/1.02 var(--serif); letter-spacing: -.015em; }
 .bar-row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: clamp(32px, 6vw, 88px); align-items: center; text-align: left; }

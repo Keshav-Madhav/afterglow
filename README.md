@@ -46,13 +46,15 @@ release and development builds. `tools/release.sh X.Y.Z` hands them to GitHub Ac
 It lives in the menu bar (a small screen with a low sun in it). Works with any app that shows up in the
 system's Now Playing: YouTube Music, Apple Music, Spotify, browsers. Its panel has Afterglow's switch and what's playing,
 then a row each for the cover (on or off), the lyrics (a style, or Off) and the light (Off, Still, Flow or Beat), each
-unfolding its fine-tuning; More holds the rest.
+unfolding its fine-tuning; More holds the rest. When Bluetooth earbuds connect, it keeps the Mac's own microphone as
+the input, so your music doesn't drop to call quality.
 
 Browsers hand over small covers (150-544 px), and Firefox and Zen often none: when a page sends the same song
 info twice, they remove the cover and never put it back ([why](docs/firefox-artwork-bug.md)). So Afterglow looks
 the original up at Apple. A song with no cover anywhere (a release that is only on YouTube, say) gets one made on
 your Mac: a dusk over the sea in colours of its own, the same for every song of one album, so it still shows its
-title and lyrics.
+title and lyrics. Videos get the light only: no thumbnail on your desktop, and no light for the previews YouTube plays
+as you hover.
 
 Lyrics land on the cover as they are sung, in nine styles: Words, Lines, Path (a line runs from word to word and
 the view follows it), Stars, Web, Wall, Stack, Code and Chat. Shuffle gives every song its own. The panel sets their
