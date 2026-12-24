@@ -84,10 +84,14 @@ final class ArtworkLoader {
     /// clear subject gets a soft bulge in the middle instead.
     private func depthMap(_ image: CGImage) -> MTLTexture? {
         let h = 256, w = max(1, image.width * h / image.height)
-        var map = CIFilter.radialGradient()
-            .with { $0.center = CGPoint(x: w / 2, y: h / 2); $0.radius0 = 0; $0.radius1 = Float(h) * 0.62
-                    $0.color0 = .white; $0.color1 = .black }
-            .outputImage!
+        // (set one by one: Swift 6.2, as in Xcode 26, can't see the gradient's properties through a `with` helper)
+        let gradient = CIFilter.radialGradient()
+        gradient.center = CGPoint(x: w / 2, y: h / 2)
+        gradient.radius0 = 0
+        gradient.radius1 = Float(h) * 0.62
+        gradient.color0 = .white
+        gradient.color1 = .black
+        var map = gradient.outputImage!
         let box = CGRect(x: 0, y: 0, width: w, height: h)
 
         let request = VNGenerateForegroundInstanceMaskRequest()
@@ -109,8 +113,4 @@ final class ArtworkLoader {
         return try? MTKTextureLoader(device: renderer.device).newTexture(cgImage: cg, options: [
             .SRGB: false, .origin: MTKTextureLoader.Origin.topLeft])
     }
-}
-
-private extension CIFilter {
-    func with(_ set: (Self) -> Void) -> Self { set(self); return self }
 }
