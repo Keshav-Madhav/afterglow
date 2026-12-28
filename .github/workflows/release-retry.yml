@@ -4,9 +4,10 @@ name: Release retry
 # times"): after 15 minutes in the queue the Release jobs are cancelled without a single step having run, and the
 # version isn't published (Tidewall 1.8.1's first run, 2026-12-18). This re-runs those jobs, a minute later, up to three times.
 # Only a run GitHub never started is re-run: if any cancelled job ran a step, someone cancelled it on purpose.
+# The Test workflow strands the same way (its first three runs, 2026-12-24, never got a machine), so it's watched too.
 on:
   workflow_run:
-    workflows: [Release]
+    workflows: [Release, Test]
     types: [completed]
 permissions:
   actions: write
