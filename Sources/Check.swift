@@ -473,8 +473,13 @@ enum Check {
         let scene = Scene(loader: ArtworkLoader(renderer: try Renderer(shaderSource: App.shaderSource())))
         scene.audio.simulated = true
         var fails = 0
-        func now() -> Double { Date().timeIntervalSince1970 }
-        func wait(_ s: Double) { RunLoop.main.run(until: Date().addingTimeInterval(s)) }
+        // A pretend clock that moves exactly as far as each wait says: on a busy or slow machine (a CI runner) a real
+        // wait overshoots, and the song's position with it (2026-12-28: GitHub's runner missed by more than 0.08 s).
+        var clock = Date().timeIntervalSince1970
+        Scene.wallClock = { clock }
+        defer { Scene.wallClock = { Date().timeIntervalSince1970 } }
+        func now() -> Double { clock }
+        func wait(_ s: Double) { clock += s; RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
         func say(_ what: String, _ want: Double) {
             let p = scene.position, ok = abs(p - want) < 0.08
             print(ok ? "PASS " : "FAIL ", what, String(format: "-> %.2f s, wanted %.2f", p, want))

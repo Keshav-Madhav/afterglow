@@ -160,12 +160,15 @@ final class Scene: ObservableObject {
 
     /// It was at `at` seconds at the unix time `when`.
     private var anchor = (at: 0.0, when: 0.0), reported = (at: -1.0, when: -1.0)
-    var position: Double { anchor.at + (track.playing ? max(0, Date().timeIntervalSince1970 - anchor.when) * (track.rate > 0 ? track.rate : 1) : 0) }
+    /// The unix time players' reports are measured against. `--check position` runs it on a pretend clock, so a slow
+    /// machine (a CI runner) can't make it miss.
+    static var wallClock: () -> Double = { Date().timeIntervalSince1970 }
+    var position: Double { anchor.at + (track.playing ? max(0, Scene.wallClock() - anchor.when) * (track.rate > 0 ? track.rate : 1) : 0) }
 
     /// Players report where they are only now and then, and not always at the right moment: after a change of song the
     /// old song's position can linger, and a pause or a resume may come with no report at all.
     private func followPosition(from before: Track) {
-        let now = Date().timeIntervalSince1970, fresh = track.at != reported.at || track.when != reported.when
+        let now = Scene.wallClock(), fresh = track.at != reported.at || track.when != reported.when
         if track.name != before.name {
             let started = before.title.isEmpty || track.when > now - 2             // at launch, an old report is all there is
             anchor = started && track.when > 0 ? (track.at, track.when) : (0, now)
